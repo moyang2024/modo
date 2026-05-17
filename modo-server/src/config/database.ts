@@ -45,6 +45,18 @@ const SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_todos_user_date ON todos(user_id, date);
+
+  CREATE TABLE IF NOT EXISTS email_verifications (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    code TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_ev_email ON email_verifications(email);
 `;
 
 db.exec(SCHEMA);

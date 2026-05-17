@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Mail, Lock, User as UserIcon, Loader2, Sparkles } from "lucide-react";
+import { Mail, Lock, User as UserIcon, Loader2, Sparkles, Send } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAuth } from "./AuthContext";
+import { api } from "../api";
 
 type Mode = "login" | "register";
 
@@ -17,12 +18,50 @@ export function AuthPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [countdown, setCountdown] = useState(0);
+  const [sendingCode, setSendingCode] = useState(false);
+
+  const handleSendCode = async () => {
+    setError(null);
+    if (!email) {
+      setError("请先输入邮箱");
+      return;
+    }
+    if (!EMAIL_RE.test(email)) {
+      setError("请输入正确的邮箱格式");
+      return;
+    }
+    setSendingCode(true);
+    try {
+      await api.sendCode(email);
+      setCountdown(60);
+      const timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch (e: any) {
+      setError(e?.message ?? "发送失败");
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const submit = async () => {
     setError(null);
 
     if (!email || !password || (mode === "register" && !name)) {
       setError("请把信息填写完整哦");
+      return;
+    }
+
+    if (mode === "register" && !code) {
+      setError("请输入验证码");
       return;
     }
 
@@ -39,7 +78,7 @@ export function AuthPage() {
     setLoading(true);
     try {
       if (mode === "login") await login(email, password);
-      else await register(name, email, password);
+      else await register(name, email, password, code);
       navigate("/today", { replace: true });
     } catch (e: any) {
       setError(e?.message ?? "出错了，请稍后再试");
@@ -137,6 +176,41 @@ export function AuthPage() {
             value={email}
             onChange={setEmail}
           />
+
+          <AnimatePresence>
+            {mode === "register" && (
+              <motion.div
+                key="code"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.25 }}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="group flex flex-1 items-center gap-2 rounded-2xl border border-orange-100 bg-white/70 px-4 py-3 transition focus-within:border-orange-300 focus-within:bg-white focus-within:shadow-md focus-within:shadow-orange-200/40">
+                    <Send className="h-4 w-4 text-orange-400" />
+                    <input
+                      type="text"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="验证码"
+                      maxLength={6}
+                      className="flex-1 bg-transparent text-sm text-stone-700 outline-none placeholder:text-stone-400"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={countdown > 0 || sendingCode}
+                    onClick={handleSendCode}
+                    className="shrink-0 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-3 text-xs text-white shadow-md shadow-orange-200/50 transition disabled:opacity-50 disabled:shadow-none"
+                  >
+                    {sendingCode ? "发送中..." : countdown > 0 ? `${countdown}s` : "发送验证码"}
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <InputField
             icon={<Lock className="h-4 w-4" />}
             placeholder="密码"

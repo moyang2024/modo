@@ -2,7 +2,8 @@ import { Router, type Request, type Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
-import { run, get } from "../config/database.js";
+import { run, get, transaction } from "../config/database.js";
+import { sendVerificationCode, isMailerConfigured } from "../config/mailer.js";
 import type { AuthPayload } from "../types/index.js";
 
 const router = Router();
@@ -17,6 +18,7 @@ interface RegisterBody {
   name: string;
   email: string;
   password: string;
+  code: string;
 }
 
 interface LoginBody {
@@ -24,10 +26,71 @@ interface LoginBody {
   password: string;
 }
 
-router.post("/register", (req: Request<object, object, RegisterBody>, res: Response) => {
-  const { name, email, password } = req.body;
+interface EmailVerification {
+  id: string;
+  email: string;
+  code: string;
+  expires_at: string;
+  used: number;
+  attempts: number;
+  created_at: string;
+}
 
-  if (!name || !email || !password) {
+router.post("/send-code", async (req: Request<object, object, { email: string }>, res: Response) => {
+  const { email } = req.body;
+
+  if (!email) {
+    res.status(400).json({ error: "请输入邮箱" });
+    return;
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: "请输入正确的邮箱格式" });
+    return;
+  }
+
+  if (!isMailerConfigured()) {
+    res.status(500).json({ error: "邮件服务未配置" });
+    return;
+  }
+
+  const existing = get<{ id: string }>("SELECT id FROM users WHERE email = ?", [email]);
+  if (existing) {
+    res.status(400).json({ error: "该邮箱已注册" });
+    return;
+  }
+
+  const recent = get<EmailVerification>(
+    "SELECT id FROM email_verifications WHERE email = ? AND created_at > datetime('now', '-60 seconds')",
+    [email]
+  );
+  if (recent) {
+    res.status(429).json({ error: "请稍后再试" });
+    return;
+  }
+
+  run("DELETE FROM email_verifications WHERE email = ? AND (used = 1 OR expires_at < datetime('now'))", [email]);
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const id = randomUUID();
+
+  try {
+    await sendVerificationCode(email, code);
+  } catch (err) {
+    console.error("Failed to send verification email:", err);
+    res.status(500).json({ error: "发送失败，请稍后重试" });
+    return;
+  }
+
+  run("INSERT INTO email_verifications (id, email, code, expires_at) VALUES (?, ?, ?, datetime('now', '+15 minutes'))", [id, email, code]);
+
+  res.json({ message: "验证码已发送" });
+});
+
+router.post("/register", (req: Request<object, object, RegisterBody>, res: Response) => {
+  const { name, email, password, code } = req.body;
+
+  if (!name || !email || !password || !code) {
     res.status(400).json({ error: "请填写所有字段" });
     return;
   }
@@ -37,21 +100,54 @@ router.post("/register", (req: Request<object, object, RegisterBody>, res: Respo
     return;
   }
 
-  const existing = get<{ id: string }>("SELECT id FROM users WHERE email = ?", [email]);
-  if (existing) {
-    res.status(409).json({ error: "该邮箱已注册" });
+  if (!isMailerConfigured()) {
+    res.status(500).json({ error: "邮件服务未配置" });
     return;
   }
 
-  const id = randomUUID();
-  const passwordHash = bcrypt.hashSync(password, 10);
+  const result = transaction<{ success: boolean; error?: string; status?: number; token?: string; user?: unknown }>(() => {
+    const verification = get<EmailVerification>(
+      "SELECT * FROM email_verifications WHERE email = ? AND used = 0 AND expires_at > datetime('now') ORDER BY created_at DESC LIMIT 1",
+      [email]
+    );
 
-  run("INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)", [id, name, email, passwordHash]);
+    if (!verification) {
+      return { success: false, error: "验证码已过期或不存在", status: 400 };
+    }
 
-  const token = jwt.sign({ userId: id } satisfies AuthPayload, secret, { expiresIn: "7d" });
-  const user = get("SELECT id, name, email, avatar FROM users WHERE id = ?", [id]);
+    if (verification.attempts >= 5) {
+      run("UPDATE email_verifications SET used = 1 WHERE id = ?", [verification.id]);
+      return { success: false, error: "验证码已失效，请重新获取", status: 400 };
+    }
 
-  res.status(201).json({ token, user });
+    if (verification.code !== code) {
+      run("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?", [verification.id]);
+      return { success: false, error: "验证码错误", status: 400 };
+    }
+
+    const existing = get<{ id: string }>("SELECT id FROM users WHERE email = ?", [email]);
+    if (existing) {
+      return { success: false, error: "该邮箱已注册", status: 409 };
+    }
+
+    run("UPDATE email_verifications SET used = 1 WHERE id = ?", [verification.id]);
+
+    const id = randomUUID();
+    const passwordHash = bcrypt.hashSync(password, 10);
+    run("INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)", [id, name, email, passwordHash]);
+
+    const token = jwt.sign({ userId: id } satisfies AuthPayload, secret, { expiresIn: "7d" });
+    const user = get("SELECT id, name, email, avatar FROM users WHERE id = ?", [id]);
+
+    return { success: true, token, user };
+  });
+
+  if (!result.success) {
+    res.status(result.status!).json({ error: result.error });
+    return;
+  }
+
+  res.status(201).json({ token: result.token, user: result.user });
 });
 
 router.post("/login", (req: Request<object, object, LoginBody>, res: Response) => {
