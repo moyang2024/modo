@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Moon } from "lucide-react";
+import { getLunarInfo, getLunarDisplay } from "../utils/lunar";
 
 interface CalendarCardProps {
   selectedDate: Date;
@@ -33,6 +34,7 @@ export function CalendarCard({
   const [viewDate, setViewDate] = useState(
     new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
   );
+  const [showLunar, setShowLunar] = useState(false);
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -60,6 +62,15 @@ export function CalendarCard({
     });
     if (cells.length >= 42) break;
   }
+
+  const lunarMap = useMemo(() => {
+    if (!showLunar) return new Map<number, ReturnType<typeof getLunarInfo>>();
+    const map = new Map<number, ReturnType<typeof getLunarInfo>>();
+    cells.forEach((cell, idx) => {
+      map.set(idx, getLunarInfo(cell.date));
+    });
+    return map;
+  }, [year, month, showLunar]);
 
   const goPrev = () => setViewDate(new Date(year, month - 1, 1));
   const goNext = () => setViewDate(new Date(year, month + 1, 1));
@@ -128,6 +139,25 @@ export function CalendarCard({
             const hasTodo = stat && stat.total > 0;
             const allDone = stat && stat.total > 0 && stat.done === stat.total;
 
+            const lunarInfo = showLunar ? lunarMap.get(idx) : null;
+            const hasFestival = !!lunarInfo?.festival;
+            const hasSolarTerm = !hasFestival && !!lunarInfo?.solarTerm;
+            const holiday = (hasFestival || lunarInfo?.isHoliday) ?? false;
+            const lunarText = lunarInfo ? getLunarDisplay(lunarInfo) : "";
+
+            let lunarColor = "";
+            if (lunarInfo) {
+              if (selected) {
+                lunarColor = "text-white/80";
+              } else if (hasFestival || holiday) {
+                lunarColor = "text-red-600";
+              } else if (hasSolarTerm) {
+                lunarColor = "text-green-600";
+              } else {
+                lunarColor = "text-stone-400";
+              }
+            }
+
             return (
               <motion.button
                 key={idx}
@@ -140,9 +170,20 @@ export function CalendarCard({
                     : inMonth
                     ? "text-stone-700 hover:bg-orange-100/60"
                     : "text-stone-300"
+                } ${
+                  holiday && !selected ? "bg-red-50/60" : ""
                 } ${isToday && !selected ? "ring-1 ring-orange-300" : ""}`}
               >
-                <span>{date.getDate()}</span>
+                <span className={showLunar ? "-translate-y-0.5" : ""}>
+                  {date.getDate()}
+                </span>
+                {showLunar && lunarInfo && (
+                  <span
+                    className={`mt-0 text-[10px] leading-none ${lunarColor}`}
+                  >
+                    {lunarText}
+                  </span>
+                )}
                 {hasTodo && (
                   <span
                     className={`mt-0.5 h-1 w-1 rounded-full ${
@@ -159,6 +200,20 @@ export function CalendarCard({
           })}
         </motion.div>
       </AnimatePresence>
+
+      <div className="relative mt-3 flex justify-end">
+        <button
+          onClick={() => setShowLunar(!showLunar)}
+          className={`cursor-pointer flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs transition ${
+            showLunar
+              ? "bg-orange-100 text-orange-600"
+              : "bg-stone-100 text-stone-400 hover:text-stone-500"
+          }`}
+        >
+          <Moon className="h-3 w-3" />
+          农历/节假日
+        </button>
+      </div>
     </motion.div>
   );
 }
