@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================
 # Modo 一键部署脚本 — Ubuntu 20.04 / 22.04 / 24.04
-# 用法: sudo bash deploy-ubuntu.sh [域名]
-# 示例: sudo bash deploy-ubuntu.sh todo.example.com
+# 用法: sudo bash deploy-ubuntu.sh [域名] [SMTP授权码]
+# 示例: sudo bash deploy-ubuntu.sh todo.example.com YOUR_SMTP_CODE
 # ============================================================
 
 set -euo pipefail
 
 DOMAIN="${1:-}"
+SMTP_CODE="${2:-}"
 APP_DIR="/opt/modo"
 APP_USER="${SUDO_USER:-$(whoami)}"
 NODE_MAJOR=20
@@ -119,22 +120,41 @@ cd "$APP_DIR/modo-server"
 
 JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
 
+# SMTP 固定配置（163 邮箱）
+SMTP_HOST="smtp.163.com"
+SMTP_USER="moyanghualing@163.com"
+SMTP_FROM="Modo <moyanghualing@163.com>"
+
+if [[ -n "$SMTP_CODE" ]]; then
+  echo "  正在加密 SMTP 授权码..."
+  SMTP_PASS=$(node -e "
+    const crypto = require('crypto');
+    const secret = '${JWT_SECRET}';
+    const plaintext = process.argv[1];
+    const key = crypto.createHash('sha256').update('modo-secret-key:' + secret).digest();
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    console.log('ENC:' + [iv, tag, encrypted].map(b => b.toString('base64url')).join(':'));
+  " "$SMTP_CODE")
+  echo "  授权码已加密 ✓"
+else
+  SMTP_PASS=""
+  echo "  未提供 SMTP 授权码，部署完成后请手动配置 SMTP 相关环境变量"
+fi
+
 cat > .env.production <<EOF
 PORT=3000
 JWT_SECRET=${JWT_SECRET}
 DATABASE_PATH=./data/modo.sqlite
 NODE_ENV=production
-# SMTP (required for email verification — configure after deploy)
-# SMTP_PASS 支持明文或加密格式:
-#   明文:     SMTP_PASS=your-auth-code
-#   加密:     SMTP_PASS=ENC:<iv>:<tag>:<data>
-#   本地生成:  node -e "import('./dist/config/secrets.js').then(s => console.log(s.encrypt(process.argv[1])))" YOUR_AUTH_CODE
-SMTP_HOST=
+SMTP_HOST=${SMTP_HOST}
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=
+SMTP_USER=${SMTP_USER}
+SMTP_PASS=${SMTP_PASS}
+SMTP_FROM=${SMTP_FROM}
 EOF
 
 # 如果 .env 不存在也创建一份（PM2 直接使用）
