@@ -11,7 +11,7 @@ export interface User {
 interface AuthContextValue {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string, code: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -40,8 +40,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const register = async (name: string, email: string, password: string) => {
-    const res = await api.register(name, email, password);
+  const register = async (name: string, email: string, password: string, code: string) => {
+    const res = await api.register(name, email, password, code);
     persist(res.user, res.token);
   };
 

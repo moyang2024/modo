@@ -41,10 +41,16 @@ export interface AuthResponse {
 }
 
 export const api = {
-  register: (name: string, email: string, password: string) =>
+  sendCode: (email: string) =>
+    request<{ message: string }>("/auth/send-code", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  register: (name: string, email: string, password: string, code: string) =>
     request<AuthResponse>("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify({ name, email, password, code }),
     }),
 
   login: (email: string, password: string) =>
