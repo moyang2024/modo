@@ -41,6 +41,7 @@ const authLimiter = rateLimit({
 app.use("/api", apiLimiter);
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", authLimiter);
+app.use("/api/auth/send-code", authLimiter);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/todos", todoRoutes);

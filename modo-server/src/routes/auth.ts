@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
 import { run, get } from "../config/database.js";
+import { sendVerificationCode, isMailerConfigured } from "../config/mailer.js";
 import type { AuthPayload } from "../types/index.js";
 
 const router = Router();
@@ -23,6 +24,68 @@ interface LoginBody {
   email: string;
   password: string;
 }
+
+interface EmailVerification {
+  id: string;
+  email: string;
+  code: string;
+  expires_at: string;
+  used: number;
+  attempts: number;
+  created_at: string;
+}
+
+router.post("/send-code", async (req: Request<object, object, { email: string }>, res: Response) => {
+  const { email } = req.body;
+
+  if (!email) {
+    res.status(400).json({ error: "请输入邮箱" });
+    return;
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: "请输入正确的邮箱格式" });
+    return;
+  }
+
+  if (!isMailerConfigured()) {
+    res.status(500).json({ error: "邮件服务未配置" });
+    return;
+  }
+
+  const existing = get<{ id: string }>("SELECT id FROM users WHERE email = ?", [email]);
+  if (existing) {
+    res.status(400).json({ error: "该邮箱已注册" });
+    return;
+  }
+
+  const recent = get<EmailVerification>(
+    "SELECT id FROM email_verifications WHERE email = ? AND created_at > datetime('now', '-60 seconds')",
+    [email]
+  );
+  if (recent) {
+    res.status(429).json({ error: "请稍后再试" });
+    return;
+  }
+
+  run("DELETE FROM email_verifications WHERE email = ? AND (used = 1 OR expires_at < datetime('now'))", [email]);
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const id = randomUUID();
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+  try {
+    await sendVerificationCode(email, code);
+  } catch (err) {
+    console.error("Failed to send verification email:", err);
+    res.status(500).json({ error: "发送失败，请稍后重试" });
+    return;
+  }
+
+  run("INSERT INTO email_verifications (id, email, code, expires_at) VALUES (?, ?, ?, ?)", [id, email, code, expiresAt]);
+
+  res.json({ message: "验证码已发送" });
+});
 
 router.post("/register", (req: Request<object, object, RegisterBody>, res: Response) => {
   const { name, email, password } = req.body;
