@@ -10,6 +10,7 @@ export interface User {
 
 interface AuthContextValue {
   user: User | null;
+  init: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string, code: string) => Promise<void>;
   logout: () => void;
@@ -21,12 +22,14 @@ const USER_KEY = "modo-user";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [init, setInit] = useState(true);
 
   useEffect(() => {
     const saved = localStorage.getItem(USER_KEY);
     if (saved && getToken()) {
       try { setUser(JSON.parse(saved)); } catch {}
     }
+    setInit(false);
   }, []);
 
   const persist = (u: User | null, token?: string) => {
@@ -53,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => persist(null);
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
+    <AuthContext.Provider value={{ user, init, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

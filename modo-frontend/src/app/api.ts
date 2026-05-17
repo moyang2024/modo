@@ -26,6 +26,14 @@ async function request<T>(
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers });
+
+  if (res.status === 401) {
+    clearToken();
+    localStorage.removeItem("modo-user");
+    window.location.href = "/login";
+    throw new Error("登录已过期，请重新登录");
+  }
+
   const data = await res.json();
 
   if (!res.ok) {

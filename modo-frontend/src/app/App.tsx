@@ -149,7 +149,7 @@ function Dashboard() {
   const meta = VIEW_META[view];
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/50 to-rose-50/40">
+    <div className="relative overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/50 to-rose-50/40">
       <div className="pointer-events-none absolute -left-32 top-10 h-96 w-96 rounded-full bg-orange-200/30 blur-[120px]" />
       <div className="pointer-events-none absolute -right-32 top-1/3 h-96 w-96 rounded-full bg-amber-200/40 blur-[120px]" />
       <div className="pointer-events-none absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-rose-100/40 blur-[120px]" />
@@ -227,48 +227,72 @@ function Dashboard() {
 }
 
 function LoginRoute() {
-  const { user } = useAuth();
-  if (user) return <Navigate to="/today" replace />;
+  const { user, init } = useAuth();
+  const location = useLocation();
+  if (init) return null;
+  if (user) {
+    const from = new URLSearchParams(location.search).get("from") || "/today";
+    return <Navigate to={from} replace />;
+  }
   return <AuthPage />;
 }
 
 export default function App() {
   return (
     <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<LoginRoute />} />
-        <Route
-          path="/today"
-          element={(
-            <RequireAuth>
-              <Dashboard />
-            </RequireAuth>
-          )}
-        />
-        <Route
-          path="/calendar"
-          element={(
-            <RequireAuth>
-              <Dashboard />
-            </RequireAuth>
-          )}
-        />
-        <Route
-          path="/stats"
-          element={(
-            <RequireAuth>
-              <Dashboard />
-            </RequireAuth>
-          )}
-        />
-        <Route path="*" element={<Navigate to="/today" replace />} />
-      </Routes>
+      <div className="flex min-h-screen flex-col">
+        <div className="flex-1">
+          <Routes>
+            <Route path="/login" element={<LoginRoute />} />
+            <Route
+              path="/today"
+              element={(
+                <RequireAuth>
+                  <Dashboard />
+                </RequireAuth>
+              )}
+            />
+            <Route
+              path="/calendar"
+              element={(
+                <RequireAuth>
+                  <Dashboard />
+                </RequireAuth>
+              )}
+            />
+            <Route
+              path="/stats"
+              element={(
+                <RequireAuth>
+                  <Dashboard />
+                </RequireAuth>
+              )}
+            />
+            <Route path="*" element={<Navigate to="/today" replace />} />
+          </Routes>
+        </div>
+        <footer className="py-3 text-center text-xs text-stone-400">
+          <a
+            href="https://beian.miit.gov.cn/"
+            target="_blank"
+            rel="noreferrer"
+            className="transition hover:text-stone-500"
+          >
+            京ICP备xxxxxxxx号-1
+          </a>
+        </footer>
+      </div>
     </AuthProvider>
   );
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  const { user, init } = useAuth();
+  const location = useLocation();
+  if (init) return null;
+  if (!user) {
+    const to = location.pathname === "/login" ? "/login" : `/login?from=${encodeURIComponent(location.pathname)}`;
+    return <Navigate to={to} replace />;
+  }
   return <>{children}</>;
 }

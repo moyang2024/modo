@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Mail, Lock, User as UserIcon, Loader2, Sparkles, Send } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useNavigate, useLocation } from "react-router";
 import { useAuth } from "./AuthContext";
 import { api } from "../api";
 
@@ -12,6 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function AuthPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mode, setMode] = useState<Mode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -79,7 +80,8 @@ export function AuthPage() {
     try {
       if (mode === "login") await login(email, password);
       else await register(name, email, password, code);
-      navigate("/today", { replace: true });
+      const from = new URLSearchParams(location.search).get("from") || "/today";
+      navigate(from, { replace: true });
     } catch (e: any) {
       setError(e?.message ?? "出错了，请稍后再试");
     } finally {
