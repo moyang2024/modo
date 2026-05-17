@@ -1,0 +1,93 @@
+const BASE = "/api";
+
+const TOKEN_KEY = "modo-token";
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data.error || "请求失败");
+  }
+  return data as T;
+}
+
+// Auth
+export interface AuthResponse {
+  token: string;
+  user: { id: string; name: string; email: string; avatar?: string };
+}
+
+export const api = {
+  register: (name: string, email: string, password: string) =>
+    request<AuthResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ name, email, password }),
+    }),
+
+  login: (email: string, password: string) =>
+    request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+
+  // Todos
+  getTodos: (params?: { date?: string; from?: string; to?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.date) qs.set("date", params.date);
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
+    const query = qs.toString();
+    return request<Record<string, TodoResponse[]>>(
+      `/todos${query ? `?${query}` : ""}`
+    );
+  },
+
+  createTodo: (text: string, priority: string, date: string) =>
+    request<TodoResponse>("/todos", {
+      method: "POST",
+      body: JSON.stringify({ text, priority, date }),
+    }),
+
+  updateTodo: (
+    id: string,
+    updates: Partial<{ text: string; done: boolean; priority: string }>
+  ) =>
+    request<TodoResponse>(`/todos/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(updates),
+    }),
+
+  deleteTodo: (id: string) =>
+    request<{ success: boolean }>(`/todos/${id}`, { method: "DELETE" }),
+};
+
+export interface TodoResponse {
+  id: string;
+  text: string;
+  done: boolean;
+  priority: "low" | "mid" | "high";
+  date: string;
+}
