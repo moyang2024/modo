@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { resolveSecret } from "./secrets.js";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -6,7 +7,7 @@ const transporter = nodemailer.createTransport({
   secure: process.env.SMTP_SECURE !== "false",
   auth: {
     user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
+    pass: resolveSecret(process.env.SMTP_PASS),
   },
 });
 

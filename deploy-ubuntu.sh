@@ -125,6 +125,10 @@ JWT_SECRET=${JWT_SECRET}
 DATABASE_PATH=./data/modo.sqlite
 NODE_ENV=production
 # SMTP (required for email verification — configure after deploy)
+# SMTP_PASS 支持明文或加密格式:
+#   明文:     SMTP_PASS=your-auth-code
+#   加密:     SMTP_PASS=ENC:<iv>:<tag>:<data>
+#   本地生成:  node -e "import('./dist/config/secrets.js').then(s => console.log(s.encrypt(process.argv[1])))" YOUR_AUTH_CODE
 SMTP_HOST=
 SMTP_PORT=465
 SMTP_SECURE=true
