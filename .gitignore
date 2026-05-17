@@ -28,9 +28,12 @@ Thumbs.db
 
 # Claude
 .claude/
+.superpowers/
 
 # Worktrees
 .worktrees/
 
 # Logs
 *.log
+
+

@@ -38,9 +38,16 @@ echo "  Node.js: $(node -v)"
 # pnpm
 if ! command -v pnpm &>/dev/null; then
   echo "  安装 pnpm..."
-  npm install -g pnpm pm2 >/dev/null
+  npm install -g pnpm >/dev/null
 fi
 echo "  pnpm: $(pnpm -v)"
+
+# pm2
+if ! command -v pm2 &>/dev/null; then
+  echo "  安装 pm2..."
+  npm install -g pm2 >/dev/null
+fi
+echo "  pm2: $(pm2 -v)"
 
 # ----------------------------------------------------------
 # 2. 部署代码
