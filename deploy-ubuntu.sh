@@ -117,6 +117,13 @@ PORT=3000
 JWT_SECRET=${JWT_SECRET}
 DATABASE_PATH=./data/modo.sqlite
 NODE_ENV=production
+# SMTP (required for email verification — configure after deploy)
+SMTP_HOST=
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
 EOF
 
 # 如果 .env 不存在也创建一份（PM2 直接使用）
