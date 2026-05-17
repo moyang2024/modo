@@ -73,7 +73,6 @@ router.post("/send-code", async (req: Request<object, object, { email: string }>
 
   const code = String(Math.floor(100000 + Math.random() * 900000));
   const id = randomUUID();
-  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
   try {
     await sendVerificationCode(email, code);
@@ -83,7 +82,7 @@ router.post("/send-code", async (req: Request<object, object, { email: string }>
     return;
   }
 
-  run("INSERT INTO email_verifications (id, email, code, expires_at) VALUES (?, ?, ?, ?)", [id, email, code, expiresAt]);
+  run("INSERT INTO email_verifications (id, email, code, expires_at) VALUES (?, ?, ?, datetime('now', '+15 minutes'))", [id, email, code]);
 
   res.json({ message: "验证码已发送" });
 });
@@ -126,12 +125,12 @@ router.post("/register", (req: Request<object, object, RegisterBody>, res: Respo
       return { success: false, error: "验证码错误", status: 400 };
     }
 
-    run("UPDATE email_verifications SET used = 1 WHERE id = ?", [verification.id]);
-
     const existing = get<{ id: string }>("SELECT id FROM users WHERE email = ?", [email]);
     if (existing) {
       return { success: false, error: "该邮箱已注册", status: 409 };
     }
+
+    run("UPDATE email_verifications SET used = 1 WHERE id = ?", [verification.id]);
 
     const id = randomUUID();
     const passwordHash = bcrypt.hashSync(password, 10);
