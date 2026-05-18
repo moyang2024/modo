@@ -6,7 +6,9 @@ import { fileURLToPath } from "url";
 import compression from "compression";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
+import morgan from "morgan";
 import { initDatabase } from "./config/database.js";
+import { logger, stream } from "./config/logger.js";
 import authRoutes from "./routes/auth.js";
 import todoRoutes from "./routes/todos.js";
 
@@ -17,6 +19,8 @@ const app = express();
 const port = process.env.PORT || 3000;
 
 app.set("trust proxy", 1);
+
+app.use(morgan("short", { stream }));
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
@@ -60,7 +64,7 @@ function start() {
   initDatabase();
 
   const server = app.listen(port, () => {
-    console.log(`Modo running at http://localhost:${port}`);
+    logger.info(`Modo running at http://localhost:${port}`);
   });
 
   server.timeout = 30000;

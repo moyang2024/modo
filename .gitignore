@@ -35,5 +35,6 @@ Thumbs.db
 
 # Logs
 *.log
+modo-server/logs/
 
 

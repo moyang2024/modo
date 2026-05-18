@@ -185,6 +185,19 @@ pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER" 2>/dev/null || true
 
 echo "  PM2 modo 进程已启动 ✓"
 
+# 安装并配置 pm2-logrotate（日志轮转，保留15天）
+if ! pm2 list 2>/dev/null | grep -q "pm2-logrotate"; then
+  pm2 install pm2-logrotate
+fi
+pm2 set pm2-logrotate:max_size 10M
+pm2 set pm2-logrotate:retain 15
+pm2 set pm2-logrotate:compress true
+
+# 创建应用日志目录
+mkdir -p "$APP_DIR"/modo-server/logs
+
+echo "  日志轮转已配置（保留15天） ✓"
+
 # ----------------------------------------------------------
 # 7. Nginx 配置
 # ----------------------------------------------------------

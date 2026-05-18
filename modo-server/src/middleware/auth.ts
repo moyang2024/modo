@@ -1,6 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import type { AuthPayload } from "../types/index.js";
+import { logger } from "../config/logger.js";
 
 const secret = process.env.JWT_SECRET;
 
@@ -25,7 +26,8 @@ export function authMiddleware(
     const payload = jwt.verify(token, secret) as AuthPayload;
     (req as Request & { userId: string }).userId = payload.userId;
     next();
-  } catch {
+  } catch (err) {
+    logger.warn("JWT verification failed: %s", (err as Error).message);
     res.status(401).json({ error: "登录已过期" });
   }
 }

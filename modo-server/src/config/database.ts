@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
 import dotenv from "dotenv";
+import { logger } from "./logger.js";
 
 dotenv.config();
 
@@ -85,5 +86,5 @@ export function transaction<T>(fn: () => T): T {
 }
 
 export function initDatabase(): void {
-  console.log("Database initialized (better-sqlite3 + WAL)");
+  logger.info("Database initialized (better-sqlite3 + WAL)");
 }

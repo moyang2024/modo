@@ -4,13 +4,14 @@ import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
 import { run, get, transaction } from "../config/database.js";
 import { sendVerificationCode, isMailerConfigured } from "../config/mailer.js";
+import { logger } from "../config/logger.js";
 import type { AuthPayload } from "../types/index.js";
 
 const router = Router();
 const secret = process.env.JWT_SECRET;
 
 if (!secret) {
-  console.error("FATAL: JWT_SECRET is not set. Refusing to start.");
+  logger.error("FATAL: JWT_SECRET is not set. Refusing to start.");
   process.exit(1);
 }
 
@@ -77,7 +78,7 @@ router.post("/send-code", async (req: Request<object, object, { email: string }>
   try {
     await sendVerificationCode(email, code);
   } catch (err) {
-    console.error("Failed to send verification email:", err);
+    logger.error("Failed to send verification email:", err);
     res.status(500).json({ error: "发送失败，请稍后重试" });
     return;
   }
@@ -147,6 +148,7 @@ router.post("/register", (req: Request<object, object, RegisterBody>, res: Respo
     return;
   }
 
+  logger.info("New user registered: %s", email);
   res.status(201).json({ token: result.token, user: result.user });
 });
 
@@ -164,6 +166,7 @@ router.post("/login", (req: Request<object, object, LoginBody>, res: Response) =
   );
 
   if (!row || !bcrypt.compareSync(password, row.password_hash)) {
+    logger.warn("Login failed for email: %s", email);
     res.status(401).json({ error: "邮箱或密码错误" });
     return;
   }

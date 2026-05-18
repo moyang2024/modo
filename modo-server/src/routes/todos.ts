@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { randomUUID } from "crypto";
 import { run, get, all } from "../config/database.js";
 import { authMiddleware } from "../middleware/auth.js";
+import { logger } from "../config/logger.js";
 import type { Todo, TodoRow } from "../types/index.js";
 
 const router = Router();
@@ -23,6 +24,7 @@ function rowToTodo(row: TodoRow): Todo {
 
 // GET /todos?date=YYYY-MM-DD  or  GET /todos?from=YYYY-MM-DD&to=YYYY-MM-DD
 router.get("/", (req: Request, res: Response) => {
+  try {
   const { userId } = req as AuthedRequest;
   const { date, from, to } = req.query as Record<string, string | undefined>;
 
@@ -44,10 +46,15 @@ router.get("/", (req: Request, res: Response) => {
   }
 
   res.json(todosByDate);
+  } catch (err) {
+    logger.error("Failed to get todos:", err);
+    res.status(500).json({ error: "获取待办失败" });
+  }
 });
 
 // POST /todos
 router.post("/", (req: Request, res: Response) => {
+  try {
   const { userId } = req as AuthedRequest;
   const { text, priority, date } = req.body as {
     text?: string;
@@ -73,10 +80,15 @@ router.post("/", (req: Request, res: Response) => {
 
   const row = get<TodoRow>("SELECT * FROM todos WHERE id = ?", [id])!;
   res.status(201).json(rowToTodo(row));
+  } catch (err) {
+    logger.error("Failed to create todo:", err);
+    res.status(500).json({ error: "创建待办失败" });
+  }
 });
 
 // PUT /todos/:id
 router.put("/:id", (req: Request, res: Response) => {
+  try {
   const { userId } = req as AuthedRequest;
   const { id } = req.params as { id: string };
   const updates = req.body as Partial<Pick<Todo, "text" | "done" | "priority">>;
@@ -113,10 +125,15 @@ router.put("/:id", (req: Request, res: Response) => {
 
   const row = get<TodoRow>("SELECT * FROM todos WHERE id = ?", [id])!;
   res.json(rowToTodo(row));
+  } catch (err) {
+    logger.error("Failed to update todo:", err);
+    res.status(500).json({ error: "更新待办失败" });
+  }
 });
 
 // DELETE /todos/:id
 router.delete("/:id", (req: Request, res: Response) => {
+  try {
   const { userId } = req as AuthedRequest;
   const { id } = req.params as { id: string };
 
@@ -128,6 +145,10 @@ router.delete("/:id", (req: Request, res: Response) => {
 
   run("DELETE FROM todos WHERE id = ? AND user_id = ?", [id, userId]);
   res.json({ success: true });
+  } catch (err) {
+    logger.error("Failed to delete todo:", err);
+    res.status(500).json({ error: "删除待办失败" });
+  }
 });
 
 export default router;
