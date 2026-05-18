@@ -1,4 +1,4 @@
-# Modo 部署指南 v2.0 (Ubuntu / CentOS)
+# Modo 部署指南 v3.0 (Ubuntu)
 
 ## 架构
 
@@ -38,153 +38,121 @@
 
 ---
 
-## 1. 服务器准备
+## 1. 一键部署（推荐）
 
-### Ubuntu
+在项目根目录执行：
 
 ```bash
-sudo apt update && sudo apt install -y nodejs npm nginx git python3 make g++
-npm install -g pnpm pm2
+# 基础部署
+sudo bash deploy-ubuntu.sh
+
+# 带域名 + SMTP 授权码
+sudo bash deploy-ubuntu.sh todo.example.com YOUR_SMTP_CODE
 ```
 
-### CentOS
+脚本自动完成：系统依赖安装 → 拉取代码 → 构建前后端 → 配置环境变量 → PM2 启动 → Nginx 配置 → HTTPS 申请 → 防火墙配置。
+
+**可重复执行**：后续部署只需再次运行脚本，会自动拉取最新代码并零停机重载服务。
+
+> **注意**: 脚本需要 root 权限运行。确保服务器已安装 git 且能访问代码仓库。
+
+---
+
+## 2. 手动部署
+
+### 2.1 服务器准备
 
 ```bash
-sudo yum install -y nodejs npm nginx git python3 make gcc-c++
-npm install -g pnpm pm2
-```
+# 安装系统依赖
+sudo apt update && sudo apt install -y curl git nginx python3 make g++ build-essential ca-certificates gnupg
 
-要求 Node.js >= 18，如版本过低：
-
-```bash
-# Ubuntu
+# 安装 Node.js 20
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 
-# CentOS
-curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -
-sudo yum install -y nodejs
+# 安装 pnpm 和 pm2
+sudo npm install -g pnpm pm2
 ```
 
-> **注意**: better-sqlite3 是 C++ 原生模块，需要 `make`、`g++`/`gcc-c++`、`python3` 来编译。以上命令已包含这些依赖。
+> **注意**: better-sqlite3 是 C++ 原生模块，需要 `make`、`g++`、`python3` 来编译。
 
----
-
-## 2. 上传代码
+### 2.2 拉取代码
 
 ```bash
-# 方式一：git clone（推荐）
-cd /opt
-sudo git clone <your-repo-url> modo-server
-
-# 方式二：scp 上传
-# 本地执行：
-scp -r modo-server/ user@your-server:/opt/modo-server/
-```
-
-如果前端和后端是分开的两个仓库，目录结构为：
-
-```
-/opt/modo/          # 前端
-/opt/modo-server/   # 后端
-```
-
----
-
-## 3. 安装依赖 & 构建
-
-```bash
-cd /opt/modo-server
-
-# 安装后端依赖（会编译 better-sqlite3 原生模块）
-pnpm install
-
-# 构建前端（如果前后端在同一机器）
+sudo rm -rf /opt/modo
+sudo git clone https://gitee.com/moyang2024/modo.git /opt/modo
 cd /opt/modo
-pnpm install
-pnpm build
-# 复制前端产物到后端 public 目录
-rm -rf /opt/modo-server/public
-cp -r /opt/modo/dist /opt/modo-server/public
-
-# 编译后端 TypeScript
-cd /opt/modo-server
-pnpm build
 ```
 
----
-
-## 4. 配置环境变量
+### 2.3 安装依赖 & 构建
 
 ```bash
-cd /opt/modo-server
-cp .env .env.production
+# 后端
+cd /opt/modo/modo-server
+pnpm install
+pnpm build
+
+# 前端
+cd /opt/modo/modo-frontend
+pnpm install
+pnpm build
+
+# 复制前端产物到后端 public/
+rm -rf /opt/modo/modo-server/public
+cp -r /opt/modo/modo-frontend/dist /opt/modo/modo-server/public
 ```
 
-编辑 `.env.production`：
+### 2.4 配置环境变量
 
-```env
+```bash
+cd /opt/modo/modo-server
+
+# 生成 JWT 密钥
+JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+
+cat > .env <<EOF
 PORT=3000
-JWT_SECRET=这里换成一个随机长字符串（必须设置，否则服务无法启动）
+JWT_SECRET=${JWT_SECRET}
 DATABASE_PATH=./data/modo.sqlite
 NODE_ENV=production
+SMTP_HOST=smtp.163.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=moyanghualing@163.com
+SMTP_PASS=
+SMTP_FROM=Modo <moyanghualing@163.com>
+EOF
+
+mkdir -p data logs
 ```
 
-生成随机密钥：
+> **重要**: `JWT_SECRET` 必须设置，否则服务无法启动。SMTP 相关配置可选，不配则邮件功能不可用。
+
+### 2.5 PM2 启动
 
 ```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+cd /opt/modo/modo-server
 
-> **重要**: `JWT_SECRET` 必须设置，否则服务启动时会报错退出。
-
----
-
-## 5. 使用 PM2 管理进程
-
-```bash
-cd /opt/modo-server
-
-# 使用 ecosystem 配置启动
 pm2 start ecosystem.config.cjs --env production
-
-# 查看状态
-pm2 status
-
-# 查看日志
-pm2 logs modo
-
-# 设置开机自启
-pm2 startup
 pm2 save
+pm2 startup systemd -u "$(whoami)" --hp "$HOME"
+pm2 install pm2-logrotate
+pm2 set pm2-logrotate:max_size 10M
+pm2 set pm2-logrotate:retain 15
+pm2 set pm2-logrotate:compress true
 ```
 
----
-
-## 6. 配置 Nginx 反向代理
-
-### Ubuntu
+### 2.6 Nginx 配置
 
 ```bash
-sudo nano /etc/nginx/sites-available/modo
-```
-
-### CentOS
-
-```bash
-sudo nano /etc/nginx/conf.d/modo.conf
-```
-
-写入以下内容（将 `your-domain.com` 替换为你的域名或 IP）：
-
-```nginx
+sudo tee /etc/nginx/sites-available/modo <<'EOF'
 server {
     listen 80;
-    server_name your-domain.com;
+    server_name _;
 
-    # Gzip（与 Node.js compression 双重保障）
     gzip on;
-    gzip_types application/json text/plain text/css application/javascript;
+    gzip_types application/json text/plain text/css application/javascript image/svg+xml;
+    gzip_min_length 256;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -193,118 +161,127 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-
-        # WebSocket 支持（如将来需要）
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
-
-        # 超时设置
         proxy_connect_timeout 60s;
         proxy_read_timeout 60s;
         proxy_send_timeout 60s;
     }
 }
-```
+EOF
 
-### Ubuntu 启用站点
-
-```bash
-sudo ln -s /etc/nginx/sites-available/modo /etc/nginx/sites-enabled/
+sudo ln -sf /etc/nginx/sites-available/modo /etc/nginx/sites-enabled/modo
+sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-### CentOS 直接生效
+### 2.7 HTTPS（可选）
 
 ```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
-
----
-
-## 7. 配置 HTTPS（推荐）
-
-使用 Let's Encrypt 免费证书：
-
-```bash
-# Ubuntu
-sudo apt install certbot python3-certbot-nginx
-
-# CentOS
-sudo yum install certbot python3-certbot-nginx
-
-# 自动配置 HTTPS
+sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.com
 ```
 
----
-
-## 8. 防火墙放行
-
-### Ubuntu (UFW)
+### 2.8 防火墙
 
 ```bash
-sudo ufw allow 80
-sudo ufw allow 443
-sudo ufw allow 22
-```
-
-### CentOS (firewalld)
-
-```bash
-sudo firewall-cmd --permanent --add-service=http
-sudo firewall-cmd --permanent --add-service=https
-sudo firewall-cmd --reload
+sudo ufw --force enable
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
 ```
 
 ---
 
-## 9. 验证
+## 3. 更新部署
+
+### 方式一：重新运行部署脚本（推荐）
 
 ```bash
-# 本地验证服务运行
+cd /opt/modo
+sudo bash deploy-ubuntu.sh your-domain.com
+```
+
+脚本会保留已有的 JWT_SECRET 和 SMTP 密码，零停机重载服务。
+
+### 方式二：手动更新
+
+```bash
+cd /opt/modo
+
+# 备份数据库
+cp modo-server/data/modo.sqlite modo-server/data/backups/modo-$(date +%Y%m%d-%H%M%S).sqlite
+
+# 拉取最新代码
+git fetch origin
+git reset --hard origin/master
+
+# 重新构建
+cd modo-frontend && pnpm install && pnpm build
+rm -rf ../modo-server/public && cp -r dist ../modo-server/public
+cd ../modo-server && pnpm install && pnpm build
+
+# 零停机重启
+pm2 reload modo
+```
+
+---
+
+## 4. 验证
+
+```bash
+# 本地
 curl http://localhost:3000/api/health
-# 预期: {"status":"ok","uptime":1.234}
+# 预期: {"status":"ok","uptime":...}
 
-# 外部验证
-curl http://your-domain.com/api/health
+# 外部（替换域名）
+curl https://your-domain.com/api/health
 ```
-
-浏览器打开 `http://your-domain.com` 即可使用。
 
 ---
 
-## 常用运维命令
+## 5. 常用运维命令
 
 ```bash
-# 更新部署
-cd /opt/modo && git pull && pnpm build
-rm -rf /opt/modo-server/public && cp -r dist /opt/modo-server/public
-cd /opt/modo-server && git pull && pnpm install && pnpm build
-pm2 restart modo
+# 查看状态
+pm2 status
 
 # 查看日志
 pm2 logs modo --lines 100
 
-# 重启
+# 重启服务
 pm2 restart modo
 
-# 数据库备份（SQLite 在 WAL 模式下备份前建议先 checkpoint）
-cd /opt/modo-server
-node -e "const db = require('better-sqlite3')('./data/modo.sqlite'); db.pragma('wal_checkpoint(TRUNCATE)'); db.close();"
-cp data/modo.sqlite "data/modo-$(date +%Y%m%d).sqlite"
+# 零停机重载
+pm2 reload modo
 
-# 定时备份（crontab -e 添加）
-# 0 3 * * * cd /opt/modo-server && node -e "const db=require('better-sqlite3')('./data/modo.sqlite');db.pragma('wal_checkpoint(TRUNCATE)');db.close();" && cp data/modo.sqlite "data/modo-$(date +\%Y\%m\%d).sqlite"
+# 数据库备份（WAL 模式下建议先 checkpoint）
+cd /opt/modo/modo-server
+node -e "const db = require('better-sqlite3')('./data/modo.sqlite'); db.pragma('wal_checkpoint(TRUNCATE)'); db.close();"
+cp data/modo.sqlite "data/backups/modo-$(date +%Y%m%d).sqlite"
+
+# 定时备份（crontab -e 添加，每天凌晨 3 点）
+# 0 3 * * * cd /opt/modo/modo-server && node -e "const db=require('better-sqlite3')('./data/modo.sqlite');db.pragma('wal_checkpoint(TRUNCATE)');db.close();" && cp data/modo.sqlite "data/backups/modo-$(date +\%Y\%m\%d).sqlite"
+
+# 回滚到上一个版本
+cd /opt/modo
+git reset --hard HEAD~1
+# 然后重新构建并重启
+
+# 清理旧备份（保留最近 7 天）
+find /opt/modo/modo-server/data/backups -name "modo-*.sqlite" -mtime +7 -delete
 ```
 
 ---
 
-## 升级说明 (v1 → v2)
+## 6. 故障排查
 
-从 sql.js 版本升级：
-
-1. 拉取最新代码并安装依赖（需要 C++ 编译工具链）
-2. 现有 `modo.sqlite` 数据文件**完全兼容**，无需迁移
-3. 更新 `.env`，确保 `JWT_SECRET` 已设置
-4. 重新构建并重启：`pnpm build && pm2 restart modo`
-5. 启动后会自动生成 WAL 文件（`modo.sqlite-wal`），属于正常现象
+| 现象 | 可能原因 | 解决 |
+|------|----------|------|
+| 健康检查失败 | 服务未启动 | `pm2 logs modo` 查看错误日志 |
+| 502 Bad Gateway | PM2 进程挂了 | `pm2 restart modo` |
+| 数据库锁定 | WAL 文件损坏 | `pm2 restart modo`（重启会触发 WAL 恢复） |
+| 登录后跳回登录页 | JWT_SECRET 变了 | 重新登录即可（部署脚本已自动保留密钥） |
+| 邮件发送失败 | SMTP 配置不正确 | 检查 `.env` 中 SMTP 相关变量 |
+| HTTPS 申请失败 | DNS 未指向服务器 | 确保域名已解析到当前服务器 IP |
+| git fetch 失败 | 仓库认证问题 | 公开仓库无需认证；私有仓库需配置 SSH key |

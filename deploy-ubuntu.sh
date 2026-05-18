@@ -3,6 +3,8 @@
 # Modo 一键部署脚本 — Ubuntu 20.04 / 22.04 / 24.04
 # 用法: sudo bash deploy-ubuntu.sh [域名] [SMTP授权码]
 # 示例: sudo bash deploy-ubuntu.sh todo.example.com YOUR_SMTP_CODE
+#
+# 可重复执行 — 首次自动克隆，后续自动拉取最新代码
 # ============================================================
 
 set -euo pipefail
@@ -12,6 +14,12 @@ SMTP_CODE="${2:-}"
 APP_DIR="/opt/modo"
 APP_USER="${SUDO_USER:-$(whoami)}"
 NODE_MAJOR=20
+TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
 
 echo "========================================="
 echo "  Modo 一键部署 — Ubuntu"
@@ -19,11 +27,43 @@ echo "========================================="
 echo ""
 
 # ----------------------------------------------------------
+# 0. 预检查
+# ----------------------------------------------------------
+echo "[0/8] 预检查..."
+
+# 必须 root 运行
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo -e "${RED}错误: 请使用 sudo 运行此脚本${NC}"
+  exit 1
+fi
+
+# 检查可用磁盘空间 (>500MB)
+AVAIL=$(df -BM --output=avail /opt 2>/dev/null | tail -1 | tr -d ' M' || df -BM --output=avail / | tail -1 | tr -d ' M')
+if [[ "$AVAIL" -lt 500 ]]; then
+  echo -e "${YELLOW}警告: 磁盘可用空间不足 500MB (当前: ${AVAIL}MB)${NC}"
+fi
+
+echo "  检查通过 ✓"
+
+# 确定 git 仓库地址
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree &>/dev/null; then
+  REPO_URL="$(git -C "$SCRIPT_DIR" remote get-url origin)"
+else
+  REPO_URL="https://gitee.com/moyang2024/modo.git"
+fi
+
+# ----------------------------------------------------------
 # 1. 系统依赖
 # ----------------------------------------------------------
+echo ""
 echo "[1/8] 安装系统依赖..."
 
-apt-get update -qq
+# 只在首次运行时更新 apt 缓存
+if [[ ! -f /var/cache/apt/pkgcache.bin ]] || [[ "$(find /var/cache/apt/pkgcache.bin -mmin +60 2>/dev/null)" ]]; then
+  apt-get update -qq
+fi
+
 apt-get install -y -qq \
   curl git nginx python3 make g++ build-essential \
   ca-certificates gnupg >/dev/null
@@ -56,24 +96,56 @@ echo "  pm2: $(pm2 -v)"
 echo ""
 echo "[2/8] 部署代码到 ${APP_DIR}..."
 
-# 如果脚本在项目目录内执行，直接复制；否则需要 git clone
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-if [[ "$SCRIPT_DIR" == "$APP_DIR" ]]; then
-  echo "  已在目标目录，跳过复制"
-else
-  # 检查是否 git 仓库
-  if git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree &>/dev/null; then
-    echo "  从 git 仓库部署..."
-    rm -rf "$APP_DIR"
-    cp -r "$SCRIPT_DIR" "$APP_DIR"
-  else
-    echo "  复制项目文件..."
-    rm -rf "$APP_DIR"
-    cp -r "$SCRIPT_DIR" "$APP_DIR"
+cd "$APP_DIR" 2>/dev/null || true
+
+if [[ -d "$APP_DIR/.git" ]]; then
+  # 已存在仓库：备份数据库，然后拉取最新代码
+  echo "  备份数据库..."
+  if [[ -f "$APP_DIR/modo-server/data/modo.sqlite" ]]; then
+    mkdir -p "$APP_DIR/modo-server/data/backups"
+    cp "$APP_DIR/modo-server/data/modo.sqlite" \
+       "$APP_DIR/modo-server/data/backups/modo-${TIMESTAMP}.sqlite"
+    echo "  数据库已备份 ✓"
   fi
+
+  echo "  检查远程更新..."
+  cd "$APP_DIR"
+  git fetch origin 2>/dev/null || {
+    echo -e "${YELLOW}  警告: 无法连接远程仓库（检查网络或认证），使用本地代码继续${NC}"
+  }
+
+  LOCAL=$(git rev-parse HEAD 2>/dev/null || echo "")
+  REMOTE=$(git rev-parse origin/master 2>/dev/null || echo "")
+
+  if [[ -n "$LOCAL" && -n "$REMOTE" && "$LOCAL" == "$REMOTE" ]]; then
+    echo "  已是最新版本，跳过代码更新 ✓"
+  else
+    echo "  拉取最新代码..."
+    # 保存本地修改（如有），保留 .env 等意外修改
+    git stash --include-untracked 2>/dev/null || true
+    git reset --hard origin/master 2>/dev/null || {
+      echo -e "${RED}  错误: 代码拉取失败，尝试回滚...${NC}"
+      git reset --hard "$LOCAL" 2>/dev/null || true
+      exit 1
+    }
+    echo "  代码已更新到最新版本 ✓"
+  fi
+else
+  # 首次部署：克隆仓库
+  echo "  克隆仓库..."
+  rm -rf "$APP_DIR"
+  git clone "$REPO_URL" "$APP_DIR" 2>/dev/null || {
+    echo -e "${RED}  错误: 克隆失败，请检查仓库地址和网络${NC}"
+    echo "  仓库地址: $REPO_URL"
+    exit 1
+  }
+  cd "$APP_DIR"
+  echo "  仓库克隆完成 ✓"
 fi
 
-cd "$APP_DIR"
+# 记录当前 commit 用于回滚提示
+CURRENT_COMMIT=$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
+PREV_COMMIT=$(git -C "$APP_DIR" rev-parse --short HEAD~1 2>/dev/null || echo "")
 
 # ----------------------------------------------------------
 # 3. 安装依赖
@@ -118,13 +190,28 @@ echo "[5/8] 配置环境变量..."
 
 cd "$APP_DIR/modo-server"
 
-JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+# 保留已有的 JWT_SECRET（避免用户 token 全部失效）
+if [[ -f .env.production ]]; then
+  EXISTING_JWT=$(grep "^JWT_SECRET=" .env.production 2>/dev/null | cut -d'=' -f2- || true)
+fi
+if [[ -z "${EXISTING_JWT:-}" && -f .env ]]; then
+  EXISTING_JWT=$(grep "^JWT_SECRET=" .env 2>/dev/null | cut -d'=' -f2- || true)
+fi
+
+if [[ -n "${EXISTING_JWT:-}" ]]; then
+  JWT_SECRET="$EXISTING_JWT"
+  echo "  复用已有 JWT_SECRET ✓"
+else
+  JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+  echo "  生成新的 JWT_SECRET ✓"
+fi
 
 # SMTP 固定配置（163 邮箱）
 SMTP_HOST="smtp.163.com"
 SMTP_USER="moyanghualing@163.com"
 SMTP_FROM="Modo <moyanghualing@163.com>"
 
+# 保留已有的加密 SMTP 密码（除非传入了新的授权码）
 if [[ -n "$SMTP_CODE" ]]; then
   echo "  正在加密 SMTP 授权码..."
   SMTP_PASS=$(node -e "
@@ -139,9 +226,18 @@ if [[ -n "$SMTP_CODE" ]]; then
     console.log('ENC:' + [iv, tag, encrypted].map(b => b.toString('base64url')).join(':'));
   " "$SMTP_CODE")
   echo "  授权码已加密 ✓"
+elif [[ -f .env.production ]]; then
+  EXISTING_PASS=$(grep "^SMTP_PASS=" .env.production 2>/dev/null | cut -d'=' -f2- || true)
+  if [[ -n "${EXISTING_PASS:-}" ]]; then
+    SMTP_PASS="$EXISTING_PASS"
+    echo "  复用已有 SMTP 密码 ✓"
+  else
+    SMTP_PASS=""
+    echo -e "${YELLOW}  未配置 SMTP，邮件功能不可用${NC}"
+  fi
 else
   SMTP_PASS=""
-  echo "  未提供 SMTP 授权码，部署完成后请手动配置 SMTP 相关环境变量"
+  echo -e "${YELLOW}  未配置 SMTP，邮件功能不可用${NC}"
 fi
 
 cat > .env.production <<EOF
@@ -157,16 +253,13 @@ SMTP_PASS=${SMTP_PASS}
 SMTP_FROM=${SMTP_FROM}
 EOF
 
-# 如果 .env 不存在也创建一份（PM2 直接使用）
-if [[ ! -f .env ]]; then
-  cp .env.production .env
-fi
+# 同步 .env（PM2 直接使用）
+cp .env.production .env
 
-echo "  JWT_SECRET 已生成"
-echo "  .env.production 已创建"
+echo "  .env.production 已更新 ✓"
 
-# 创建数据目录
-mkdir -p data
+# 确保数据目录存在
+mkdir -p data logs
 
 # ----------------------------------------------------------
 # 6. PM2 启动
@@ -174,27 +267,32 @@ mkdir -p data
 echo ""
 echo "[6/8] 启动 PM2..."
 
-# 停止已有实例（如果有）
-pm2 delete modo 2>/dev/null || true
+# 判断是否首次启动
+if pm2 list 2>/dev/null | grep -q "modo"; then
+  # 已运行：零停机 reload
+  echo "  重新加载服务（零停机）..."
+  pm2 reload ecosystem.config.cjs --env production --update-env
+  echo "  服务已重载 ✓"
+else
+  # 首次启动
+  pm2 start ecosystem.config.cjs --env production
+  echo "  服务已启动 ✓"
+fi
 
-pm2 start ecosystem.config.cjs --env production
 pm2 save
 
-# 设置开机自启
-pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER" 2>/dev/null || true
+# 设置开机自启（只执行一次）
+if [[ ! -f /etc/systemd/system/pm2-${APP_USER}.service ]]; then
+  pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER" 2>/dev/null || true
+fi
 
-echo "  PM2 modo 进程已启动 ✓"
-
-# 安装并配置 pm2-logrotate（日志轮转，保留15天）
+# 安装并配置 pm2-logrotate
 if ! pm2 list 2>/dev/null | grep -q "pm2-logrotate"; then
   pm2 install pm2-logrotate
 fi
 pm2 set pm2-logrotate:max_size 10M
 pm2 set pm2-logrotate:retain 15
 pm2 set pm2-logrotate:compress true
-
-# 创建应用日志目录
-mkdir -p "$APP_DIR"/modo-server/logs
 
 echo "  日志轮转已配置（保留15天） ✓"
 
@@ -231,7 +329,7 @@ server {
 }
 EOF
 
-# 启用站点
+# 启用站点（幂等操作）
 ln -sf "$NGINX_CONF" /etc/nginx/sites-enabled/modo
 rm -f /etc/nginx/sites-enabled/default
 
@@ -239,16 +337,17 @@ nginx -t && systemctl reload nginx
 echo "  Nginx 配置完成 ✓"
 
 # ----------------------------------------------------------
-# 8. 防火墙 + HTTPS（可选）
+# 8. 防火墙 + HTTPS
 # ----------------------------------------------------------
 echo ""
 echo "[8/8] 防火墙配置..."
 
 if command -v ufw &>/dev/null; then
-  ufw --force enable
-  ufw allow 22/tcp
-  ufw allow 80/tcp
-  ufw allow 443/tcp
+  # ufw 在重复执行时不会重复添加规则
+  ufw --force enable 2>/dev/null || true
+  ufw allow 22/tcp 2>/dev/null || true
+  ufw allow 80/tcp 2>/dev/null || true
+  ufw allow 443/tcp 2>/dev/null || true
   echo "  UFW 防火墙已配置 ✓"
 fi
 
@@ -256,17 +355,20 @@ fi
 if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then
   echo ""
   echo "检测到域名: $DOMAIN"
-  if command -v certbot &>/dev/null; then
-    echo "  正在配置 HTTPS..."
-    certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email 2>/dev/null && \
-      echo "  HTTPS 配置完成 ✓" || \
-      echo "  HTTPS 配置失败，可稍后手动运行: sudo certbot --nginx -d $DOMAIN"
-  else
-    echo "  安装 certbot 并配置 HTTPS..."
+
+  if ! command -v certbot &>/dev/null; then
+    echo "  安装 certbot..."
     apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
+  fi
+
+  # 检查是否已有证书
+  if [[ -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
+    echo "  HTTPS 证书已存在，跳过申请"
+  else
+    echo "  正在申请 HTTPS 证书..."
     certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email 2>/dev/null && \
       echo "  HTTPS 配置完成 ✓" || \
-      echo "  HTTPS 配置失败，请确保域名 DNS 已指向此服务器"
+      echo -e "${YELLOW}  HTTPS 配置失败，请确保域名 DNS 已指向此服务器${NC}"
   fi
 fi
 
@@ -278,11 +380,21 @@ echo "========================================="
 echo "  部署完成!"
 echo "========================================="
 echo ""
+echo "  提交: ${CURRENT_COMMIT}"
+if [[ -n "$PREV_COMMIT" ]]; then
+  echo "  回滚: git -C $APP_DIR reset --hard $PREV_COMMIT"
+fi
+echo ""
 
 # 验证
 sleep 2
 HEALTH=$(curl -s http://localhost:3000/api/health 2>/dev/null || echo "failed")
-echo "  健康检查: $HEALTH"
+if [[ "$HEALTH" == *"ok"* ]]; then
+  echo -e "  健康检查: ${GREEN}${HEALTH}${NC}"
+else
+  echo -e "  健康检查: ${RED}${HEALTH}${NC}"
+fi
+
 echo ""
 echo "  本地访问: http://localhost:3000"
 if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then

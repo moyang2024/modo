@@ -93,20 +93,20 @@ export function TodoList({
         </div>
       </div>
 
-      <div className="relative mb-5 flex gap-2 rounded-2xl border border-orange-100 bg-orange-50/40 p-2">
+      <div className="relative mb-5 flex flex-wrap gap-2 rounded-2xl border border-orange-100 bg-orange-50/40 p-2">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleAdd()}
           placeholder="今天要做点什么呢..."
-          className="flex-1 bg-transparent px-3 py-2 text-sm text-stone-700 outline-none placeholder:text-stone-400"
+          className="min-w-0 flex-[1_1_100%] bg-transparent px-3 py-2 text-sm text-stone-700 outline-none placeholder:text-stone-400 sm:flex-[20_1_0%]"
         />
-        <div className="flex gap-1">
+        <div className="flex flex-1 gap-1 sm:flex-initial">
           {(["low", "mid", "high"] as const).map((p) => (
             <button
               key={p}
               onClick={() => setPriority(p)}
-              className={`rounded-xl px-3 py-1.5 text-xs transition ${
+              className={`flex-1 rounded-xl px-2 py-1.5 text-xs transition sm:flex-initial sm:px-3 ${
                 priority === p
                   ? `bg-gradient-to-r ${PRIORITY_STYLES[p]} text-white shadow-sm`
                   : "text-stone-500 hover:bg-white"
@@ -120,7 +120,7 @@ export function TodoList({
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           onClick={handleAdd}
-          className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2 text-sm text-white shadow-md shadow-orange-300/40"
+          className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2 text-sm text-white shadow-md shadow-orange-300/40 sm:flex-initial"
         >
           <Plus className="h-4 w-4" />
           添加
