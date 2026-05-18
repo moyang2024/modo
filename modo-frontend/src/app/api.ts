@@ -51,10 +51,16 @@ export interface AuthResponse {
 }
 
 export const api = {
-  sendCode: (email: string) =>
+  sendCode: (email: string, type: "register" | "reset" = "register") =>
     request<{ message: string }>("/auth/send-code", {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, type }),
+    }),
+
+  resetPassword: (email: string, code: string, newPassword: string) =>
+    request<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ email, code, newPassword }),
     }),
 
   register: (name: string, email: string, password: string, code: string) =>

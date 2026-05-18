@@ -37,8 +37,8 @@ interface EmailVerification {
   created_at: string;
 }
 
-router.post("/send-code", async (req: Request<object, object, { email: string }>, res: Response) => {
-  const { email } = req.body;
+router.post("/send-code", async (req: Request<object, object, { email: string; type?: string }>, res: Response) => {
+  const { email, type = "register" } = req.body;
 
   if (!email) {
     res.status(400).json({ error: "请输入邮箱" });
@@ -56,9 +56,16 @@ router.post("/send-code", async (req: Request<object, object, { email: string }>
   }
 
   const existing = get<{ id: string }>("SELECT id FROM users WHERE email = ?", [email]);
-  if (existing) {
-    res.status(400).json({ error: "该邮箱已注册" });
-    return;
+  if (type === "reset") {
+    if (!existing) {
+      res.status(404).json({ error: "该邮箱未注册" });
+      return;
+    }
+  } else {
+    if (existing) {
+      res.status(400).json({ error: "该邮箱已注册" });
+      return;
+    }
   }
 
   const recent = get<EmailVerification>(
@@ -150,6 +157,61 @@ router.post("/register", (req: Request<object, object, RegisterBody>, res: Respo
 
   logger.info("New user registered: %s", email);
   res.status(201).json({ token: result.token, user: result.user });
+});
+
+router.post("/reset-password", (req: Request<object, object, { email: string; code: string; newPassword: string }>, res: Response) => {
+  const { email, code, newPassword } = req.body;
+
+  if (!email || !code || !newPassword) {
+    res.status(400).json({ error: "请填写所有字段" });
+    return;
+  }
+
+  if (newPassword.length < 6) {
+    res.status(400).json({ error: "密码至少6位" });
+    return;
+  }
+
+  if (!isMailerConfigured()) {
+    res.status(500).json({ error: "邮件服务未配置" });
+    return;
+  }
+
+  const result = transaction<{ success: boolean; error?: string; status?: number }>(() => {
+    const verification = get<EmailVerification>(
+      "SELECT * FROM email_verifications WHERE email = ? AND used = 0 AND expires_at > datetime('now') ORDER BY created_at DESC LIMIT 1",
+      [email]
+    );
+
+    if (!verification) {
+      return { success: false, error: "验证码已过期或不存在", status: 400 };
+    }
+
+    if (verification.attempts >= 5) {
+      run("UPDATE email_verifications SET used = 1 WHERE id = ?", [verification.id]);
+      return { success: false, error: "验证码已失效，请重新获取", status: 400 };
+    }
+
+    if (verification.code !== code) {
+      run("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?", [verification.id]);
+      return { success: false, error: "验证码错误", status: 400 };
+    }
+
+    run("UPDATE email_verifications SET used = 1 WHERE id = ?", [verification.id]);
+
+    const passwordHash = bcrypt.hashSync(newPassword, 10);
+    run("UPDATE users SET password_hash = ? WHERE email = ?", [passwordHash, email]);
+
+    return { success: true };
+  });
+
+  if (!result.success) {
+    res.status(result.status!).json({ error: result.error });
+    return;
+  }
+
+  logger.info("Password reset for: %s", email);
+  res.json({ message: "密码已重置" });
 });
 
 router.post("/login", (req: Request<object, object, LoginBody>, res: Response) => {

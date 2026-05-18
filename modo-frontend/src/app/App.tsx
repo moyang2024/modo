@@ -149,7 +149,7 @@ function Dashboard() {
   const meta = VIEW_META[view];
 
   return (
-    <div className="relative overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/50 to-rose-50/40">
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/50 to-rose-50/40">
       <div className="pointer-events-none absolute -left-32 top-10 h-96 w-96 rounded-full bg-orange-200/30 blur-[120px]" />
       <div className="pointer-events-none absolute -right-32 top-1/3 h-96 w-96 rounded-full bg-amber-200/40 blur-[120px]" />
       <div className="pointer-events-none absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-rose-100/40 blur-[120px]" />
@@ -240,48 +240,45 @@ function LoginRoute() {
 export default function App() {
   return (
     <AuthProvider>
-      <div className="flex min-h-screen flex-col">
-        <div className="flex-1">
-          <Routes>
-            <Route path="/login" element={<LoginRoute />} />
-            <Route
-              path="/today"
-              element={(
-                <RequireAuth>
-                  <Dashboard />
-                </RequireAuth>
-              )}
-            />
-            <Route
-              path="/calendar"
-              element={(
-                <RequireAuth>
-                  <Dashboard />
-                </RequireAuth>
-              )}
-            />
-            <Route
-              path="/stats"
-              element={(
-                <RequireAuth>
-                  <Dashboard />
-                </RequireAuth>
-              )}
-            />
-            <Route path="*" element={<Navigate to="/today" replace />} />
-          </Routes>
-        </div>
-        <footer className="py-3 text-center text-xs text-stone-400">
-          <a
-            href="https://beian.miit.gov.cn/"
-            target="_blank"
-            rel="noreferrer"
-            className="transition hover:text-stone-500"
-          >
-            京ICP备xxxxxxxx号-1
-          </a>
-        </footer>
-      </div>
+      <Routes>
+        <Route path="/login" element={<LoginRoute />} />
+        <Route
+          path="/today"
+          element={(
+            <RequireAuth>
+              <Dashboard />
+            </RequireAuth>
+          )}
+        />
+        <Route
+          path="/calendar"
+          element={(
+            <RequireAuth>
+              <Dashboard />
+            </RequireAuth>
+          )}
+        />
+        <Route
+          path="/stats"
+          element={(
+            <RequireAuth>
+              <Dashboard />
+            </RequireAuth>
+          )}
+        />
+        <Route path="*" element={<Navigate to="/today" replace />} />
+      </Routes>
+      <footer className="flex items-center justify-center gap-8 border-t border-orange-100/60 bg-white/30 px-6 py-3 text-xs text-stone-400 backdrop-blur-sm">
+        <a
+          href="https://beian.miit.gov.cn/"
+          target="_blank"
+          rel="noreferrer"
+          className="transition hover:text-stone-500"
+        >
+          京ICP备xxxxxxxx号-1
+        </a>
+        <p>&copy; 2026 墨阳 moyanghualing@163.com</p>
+      </footer>
     </AuthProvider>
   );
 }
