@@ -50,7 +50,7 @@ export function Navbar({ active, onChange }: NavbarProps) {
         </motion.div>
         <div className="hidden sm:block">
           <div className="bg-gradient-to-r from-orange-600 to-amber-500 bg-clip-text text-sm text-transparent">
-            打工人の待办
+            橘子の待办
           </div>
         </div>
       </div>

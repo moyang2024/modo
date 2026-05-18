@@ -1,7 +1,7 @@
 {
   "name": "modo-server",
   "version": "2.0.0",
-  "description": "打工人待办记录 - 后端服务",
+  "description": "橘子の待办 - 后端服务",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

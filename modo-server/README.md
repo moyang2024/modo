@@ -1,6 +1,6 @@
 # Modo Server
 
-打工人の待办 — 后端服务，基于 Express 5 + better-sqlite3 (WAL) 构建的高性能 API 服务。
+橘子の待办 — 后端服务，基于 Express 5 + better-sqlite3 (WAL) 构建的高性能 API 服务。
 
 ## 技术栈
 

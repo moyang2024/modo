@@ -1,6 +1,6 @@
 # Modo Frontend
 
-打工人の待办 — 个人待办管理应用前端，基于 React + Vite + Tailwind CSS + shadcn/ui 构建。
+橘子の待办 — 个人待办管理应用前端，基于 React + Vite + Tailwind CSS + shadcn/ui 构建。
 
 ## 技术栈
 
