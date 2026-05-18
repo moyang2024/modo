@@ -165,7 +165,7 @@ export function AuthPage() {
                   icon={<UserIcon className="h-4 w-4" />}
                   placeholder="昵称"
                   value={name}
-                  onChange={setName}
+                  onChange={(v) => { setName(v); setError(null); }}
                 />
               </motion.div>
             )}
@@ -176,7 +176,7 @@ export function AuthPage() {
             placeholder="邮箱"
             type="email"
             value={email}
-            onChange={setEmail}
+            onChange={(v) => { setEmail(v); setError(null); }}
           />
 
           <AnimatePresence>
@@ -194,7 +194,7 @@ export function AuthPage() {
                     <input
                       type="text"
                       value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      onChange={(e) => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setError(null); }}
                       placeholder="验证码"
                       maxLength={6}
                       className="flex-1 bg-transparent text-sm text-stone-700 outline-none placeholder:text-stone-400"
@@ -218,7 +218,7 @@ export function AuthPage() {
             placeholder="密码"
             type="password"
             value={password}
-            onChange={setPassword}
+            onChange={(v) => { setPassword(v); setError(null); }}
             onEnter={submit}
           />
 

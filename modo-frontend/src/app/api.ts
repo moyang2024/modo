@@ -27,7 +27,9 @@ async function request<T>(
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers });
 
-  if (res.status === 401) {
+  // 401 on auth endpoints means bad credentials, not expired token
+  const isAuthEndpoint = path.startsWith("/auth/");
+  if (res.status === 401 && !isAuthEndpoint) {
     clearToken();
     localStorage.removeItem("modo-user");
     window.location.href = "/login";
