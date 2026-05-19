@@ -163,7 +163,7 @@ export function StatsView({ todosByDate }: StatsViewProps) {
             <BarChart
               data={weekData}
               barCategoryGap="32%"
-              margin={{ top: 24, right: 8, left: -24, bottom: 0 }}
+              margin={{ top: 24, right: 8, left: 0, bottom: 0 }}
             >
               <defs>
                 <linearGradient id="doneGrad" x1="0" y1="0" x2="0" y2="1">
@@ -234,7 +234,7 @@ export function StatsView({ todosByDate }: StatsViewProps) {
           <h3 className="mb-4 text-stone-800">14 天完成率走势</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthTrend}>
+              <AreaChart data={monthTrend} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="rateGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#fb923c" stopOpacity={0.6} />

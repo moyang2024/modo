@@ -268,7 +268,7 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/today" replace />} />
       </Routes>
-      <footer className="flex items-center justify-center gap-8 border-t border-orange-100/60 bg-white/30 px-6 py-3 text-xs text-stone-400 backdrop-blur-sm">
+      <footer className="flex flex-col items-center justify-center gap-2 border-t border-orange-100/60 bg-white/30 px-4 py-3 text-xs text-stone-400 backdrop-blur-sm sm:flex-row sm:gap-8 sm:px-6">
         <a
           href="https://beian.miit.gov.cn/"
           target="_blank"

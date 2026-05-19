@@ -71,7 +71,7 @@ export function TodoList({
 
       <div className="relative mb-5 flex items-end justify-between">
         <div>
-          <div className="flex items-center gap-2 text-xs tracking-[0.3em] text-orange-400/80">
+          <div className="flex items-center gap-2 whitespace-nowrap text-xs tracking-[0.3em] text-orange-400/80">
             <Sparkles className="h-3 w-3" />
             TODAY'S PLAN
           </div>
@@ -81,7 +81,7 @@ export function TodoList({
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="h-2 w-32 overflow-hidden rounded-full bg-orange-100">
+          <div className="h-2 w-20 sm:w-32 overflow-hidden rounded-full bg-orange-100">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${progress}%` }}
@@ -207,7 +207,7 @@ export function TodoList({
                     setEditingId(todo.id);
                     setEditText(todo.text);
                   }}
-                  className={`flex-1 text-sm text-stone-700 ${
+                  className={`min-w-0 flex-1 break-words text-sm text-stone-700 ${
                     todo.done ? "text-stone-400 line-through" : ""
                   }`}
                 >
