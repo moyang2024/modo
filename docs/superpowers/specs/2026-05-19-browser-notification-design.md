@@ -123,25 +123,39 @@ CREATE TABLE IF NOT EXISTS user_settings (
 1. **权限请求**：mount 时调 `Notification.requestPermission()`，结果存 `permission` 状态
 2. **轮询**：每 30 秒调 `GET /api/notifications/check`
 3. **弹窗**：
-   - 待办提醒：`new Notification("橘子の待办", { body: "⏰ {text}", tag: "todo-{id}" })`
+   - 待办提醒：`new Notification("橘子の待办", { body: "⏰ {text}", tag: "todo-{id}-{date}" })`
    - 每日提醒：`new Notification("橘子の待办 — 今日 {total} 项 / {urgent} 项紧急", { body: "早上好，来看看今天の计划吧", tag: "daily-{date}" })`
 4. **点击通知**：`notification.onclick = () => { window.focus(); navigate("/today"); }`
-5. `tag` 参数由浏览器保证同一 tag 不会同时出现多个弹窗，避免 30s 轮询重复弹
+5. **去重**：
+   - 浏览器 `tag` 保证同 tag 不会同时堆叠（同一 tag 只会保留一条）
+   - 组件内用 `useRef<Set<string>>` 记录「今天已经弹过的 key」，弹过的不再弹，避免用户关掉后 30 秒再弹
+   - Ref 在日期变化（跨天）时清空，保证新一天重新触发
 
 伪代码：
 ```
+const firedRef = useRef<Set<string>>(new Set());
+const todayKeyRef = useRef(toKey(new Date()));
+
 useEffect(() => {
   Notification.requestPermission().then(setPermission);
   const interval = setInterval(async () => {
     if (permission !== "granted") return;
+    const today = toKey(new Date());
+    if (today !== todayKeyRef.current) { firedRef.current.clear(); todayKeyRef.current = today; }
     const data = await api.checkNotifications();
     data.todos.forEach(t => {
-      new Notification("橘子の待办", { body: `⏰ ${t.text}`, tag: `todo-${t.id}` });
+      const key = `todo-${t.id}-${today}`;
+      if (firedRef.current.has(key)) return;
+      firedRef.current.add(key);
+      new Notification("橘子の待办", { body: `⏰ ${t.text}`, tag: key });
     });
     if (data.daily.shouldNotify) {
+      const key = `daily-${today}`;
+      if (firedRef.current.has(key)) return;
+      firedRef.current.add(key);
       new Notification(`橘子の待办 — 今日 ${data.daily.total} 项 / ${data.daily.urgent} 项紧急`, {
         body: "早上好，来看看今天の计划吧",
-        tag: `daily-${todayKey}`,
+        tag: key,
       });
     }
   }, 30000);
@@ -217,6 +231,7 @@ modo-frontend/src/app/
 
 - 仅浏览器打开时通知（tab 后台/最小化均可）
 - 浏览器关闭后不通知，下次打开也不补发
-- 每日提醒当天只弹一次（由 `tag` 保证）
-- 单条待办提醒同一待办当天只弹一次（由 `tag` 保证）
+- 每日提醒当天只弹一次（由 `firedRef` 保证，用户关掉后不重复弹）
+- 单条待办提醒同一待办当天只弹一次（由 `firedRef` 保证）
+- `tag` 防止同一通知堆叠，`firedRef` 防止用户关闭后重复弹出
 - 用户拒绝通知权限后静默不弹，不反复索要
