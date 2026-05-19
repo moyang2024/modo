@@ -68,7 +68,9 @@ export function decryptTodoText(raw: string): string {
   if (!secret) throw new Error("JWT_SECRET is required for todo decryption");
 
   const parts = raw.slice(ENCRYPTED_PREFIX.length).split(":");
-  if (parts.length !== 3) throw new Error("Invalid encrypted todo format");
+  if (parts.length !== 3) {
+    return "[无法解密]";
+  }
 
   const [iv, tag, encrypted] = parts.map((p) => Buffer.from(p, "base64url"));
   const key = deriveTodoKey(secret);
