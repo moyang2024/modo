@@ -62,10 +62,11 @@ CREATE TABLE IF NOT EXISTS user_settings (
 ```
 
 **逻辑**：
-- 查询今天日期、未完成、有 `reminder_time` 且提醒时间已到的待办（当前时间 >= reminder_time）
-- 查询用户每日提醒配置，判断当前时间是否 >= daily_reminder_time
-- `daily.shouldNotify` 在每日提醒时间已到且今天尚未触发时返回 true，后续轮询持续返回 false
-- 去重由前端 `tag` 参数保证，后端不做去重
+- 查询今天日期、未完成、有 `reminder_time` 且提醒时间已到的待办（当前 HH:mm >= reminder_time）
+- 查询用户每日提醒配置，`shouldNotify` = (daily_reminder_enabled && 当前 HH:mm >= daily_reminder_time)
+- 后端**不做去重**，`shouldNotify` 在过了提醒时间后每次轮询都返回 true，去重由浏览器 `tag` 参数保证（同 tag 不会重复弹）
+- `daily.total` = 今日未完成待办总数，`daily.urgent` = 今日未完成且 priority = "high" 的待办数
+- 假设服务器时区与用户时区一致（单用户/个人部署场景），`reminder_time` 仅比较 HH:mm 部分，不涉及完整日期时间
 
 #### `GET /api/settings`
 
