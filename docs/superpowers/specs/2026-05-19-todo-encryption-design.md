@@ -33,12 +33,14 @@ Modo 待办应用的 `text` 字段以明文存储在 SQLite 中。若数据库�
 
 #### 1. `secrets.ts` — 新增加密/解密函数
 
+使用独立的密钥派生前缀 `"modo-todo-enc:"`，不复用现有的 `deriveKey`（其前缀为 `"modo-secret-key:"`）。新增两个独立函数：
+
 - `encryptTodoText(plaintext: string): string` — 加密明文，返回 `ENC:...` 格式
 - `decryptTodoText(ciphertext: string): string` — 解密密文；非 `ENC:` 前缀的直接返回（兼容明文数据）
 
-#### 2. `database.ts` — 解密集中在 `rowToTodo`
+#### 2. `todos.ts` — 解密集中在 `rowToTodo`
 
-解密逻辑统一放在 `rowToTodo()` 辅助函数中（所有路由共享此函数进行行转换）。所有读取路径自动获得解密，无需在每个路由中重复调用。
+解密逻辑统一放在 `todos.ts` 中现有的 `rowToTodo()` 辅助函数里。该函数被所有路由共享进行行转换，在其中对 `row.text` 调用 `decryptTodoText()` 即可覆盖所有读取路径。
 
 #### 3. `todos.ts` 路由 — 写入前加密
 
