@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { run, get, all } from "../config/database.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { logger } from "../config/logger.js";
+import { encryptTodoText, decryptTodoText } from "../config/secrets.js";
 import type { Todo, TodoRow } from "../types/index.js";
 
 const router = Router();
@@ -15,7 +16,7 @@ interface AuthedRequest extends Request {
 function rowToTodo(row: TodoRow): Todo {
   return {
     id: row.id,
-    text: row.text,
+    text: decryptTodoText(row.text),
     done: row.done === 1,
     priority: row.priority,
     date: row.date,
@@ -75,7 +76,7 @@ router.post("/", (req: Request, res: Response) => {
   const id = randomUUID();
   run(
     "INSERT INTO todos (id, user_id, text, done, priority, date) VALUES (?, ?, ?, 0, ?, ?)",
-    [id, userId, text, priority, date]
+    [id, userId, encryptTodoText(text), priority, date]
   );
 
   const row = get<TodoRow>("SELECT * FROM todos WHERE id = ?", [id])!;
@@ -103,7 +104,7 @@ router.put("/:id", (req: Request, res: Response) => {
   const sets: string[] = [];
   const values: unknown[] = [];
 
-  if (updates.text !== undefined) { sets.push("text = ?"); values.push(updates.text); }
+  if (updates.text !== undefined) { sets.push("text = ?"); values.push(encryptTodoText(updates.text)); }
   if (updates.done !== undefined) { sets.push("done = ?"); values.push(updates.done ? 1 : 0); }
   if (updates.priority !== undefined) {
     if (!["low", "mid", "high"].includes(updates.priority)) {
