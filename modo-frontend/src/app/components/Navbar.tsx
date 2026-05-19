@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CalendarDays, ListTodo, BarChart3, LogOut, Sparkles } from "lucide-react";
+import { CalendarDays, ListTodo, BarChart3, LogOut, Sparkles, Info } from "lucide-react";
 import { useAuth } from "./AuthContext";
+import { AboutDialog } from "./AboutDialog";
 
 export type ViewId = "today" | "calendar" | "stats";
 
@@ -19,6 +20,7 @@ interface NavbarProps {
 export function Navbar({ active, onChange }: NavbarProps) {
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,7 +37,8 @@ export function Navbar({ active, onChange }: NavbarProps) {
   const initial = user?.name?.[0]?.toUpperCase() ?? "U";
 
   return (
-    <motion.nav
+    <>
+      <motion.nav
       initial={{ opacity: 0, y: -16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: "easeOut" }}
@@ -118,6 +121,16 @@ export function Navbar({ active, onChange }: NavbarProps) {
               <button
                 onClick={() => {
                   setMenuOpen(false);
+                  setAboutOpen(true);
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-stone-600 transition hover:bg-orange-50 hover:text-orange-500"
+              >
+                <Info className="h-4 w-4" />
+                关于
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
                   logout();
                 }}
                 className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-stone-600 transition hover:bg-rose-50 hover:text-rose-500"
@@ -130,5 +143,7 @@ export function Navbar({ active, onChange }: NavbarProps) {
         </AnimatePresence>
       </div>
     </motion.nav>
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+    </>
   );
 }

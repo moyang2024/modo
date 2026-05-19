@@ -58,6 +58,13 @@ const SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_ev_email ON email_verifications(email);
+
+  CREATE TABLE IF NOT EXISTS changelogs (
+    id TEXT PRIMARY KEY,
+    version TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `;
 
 db.exec(SCHEMA);

@@ -104,7 +104,15 @@ export const api = {
 
   deleteTodo: (id: string) =>
     request<{ success: boolean }>(`/todos/${id}`, { method: "DELETE" }),
+
+  getChangelogs: () => request<ChangelogEntry[]>("/changelogs"),
 };
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  text: string;
+}
 
 export interface TodoResponse {
   id: string;
