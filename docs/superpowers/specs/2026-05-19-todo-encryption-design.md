@@ -22,6 +22,12 @@ Modo 待办应用的 `text` 字段以明文存储在 SQLite 中。若数据库�
 - **密钥派生**: `SHA-256("modo-todo-enc:" + JWT_SECRET)` — 独立前缀，与 SMTP 密钥隔离
 - **存储格式**: `ENC:<iv>:<tag>:<data>`（base64url 编码）
 - **IV**: 每次加密随机生成，确保相同明文产生不同密文
+- **密钥轮换注意**: 此密钥与 SMTP 密钥均派生自 JWT_SECRET。若 JWT_SECRET 轮换，两套密文同时失效。生产环境中 JWT_SECRET 不应随意变更。
+
+### 输入约束
+
+- `text` 最大长度 2000 字符（加密后密文约 1.4x + 80 字节固定开销，完全在 SQLite TEXT 范围内）
+- POST/PUT 路由中 `!text` 校验已拒绝空字符串，保持现有行为不变
 
 ### 代码改动
 
@@ -30,24 +36,27 @@ Modo 待办应用的 `text` 字段以明文存储在 SQLite 中。若数据库�
 - `encryptTodoText(plaintext: string): string` — 加密明文，返回 `ENC:...` 格式
 - `decryptTodoText(ciphertext: string): string` — 解密密文；非 `ENC:` 前缀的直接返回（兼容明文数据）
 
-#### 2. `todos.ts` 路由 — 写入加密、读取解密
+#### 2. `database.ts` — 解密集中在 `rowToTodo`
 
-- `POST /api/todos`: `text` 加密后入库
-- `PUT /api/todos/:id`: `text` 加密后更新
-- `GET /api/todos`: 返回结果中 `text` 字段解密
+解密逻辑统一放在 `rowToTodo()` 辅助函数中（所有路由共享此函数进行行转换）。所有读取路径自动获得解密，无需在每个路由中重复调用。
 
-#### 3. 前端 — 无改动
+#### 3. `todos.ts` 路由 — 写入前加密
+
+- `POST /api/todos`: `text` 经 `encryptTodoText()` 加密后入库
+- `PUT /api/todos/:id`: `text` 经 `encryptTodoText()` 加密后更新
+
+#### 4. 前端 — 无改动
 
 加解密完全在服务端完成，前端收发的仍然是明文 JSON。
 
 ### 数据迁移
 
-服务启动时自动迁移：
+服务启动时自动迁移，在监听端口之前执行：
 
-1. 查询 `todos` 表中 `text` 不以 `ENC:` 开头的记录
-2. 逐条加密 `text` 并 UPDATE
+1. 分批查询 `todos` 表中 `text` 不以 `ENC:` 开头的记录（每批 500 条，避免内存问题）
+2. 在单次事务中逐条加密 `text` 并 UPDATE
 3. 记录迁移数量到日志
-4. 迁移失败时跳过该行并记录错误，不阻塞启动
+4. 单进程保证：应用以 PM2 单实例运行（ecosystem.config.cjs），不存在多进程并发迁移风险
 
 `decryptTodoText` 的 passthrough 行为保证迁移期间的渐进兼容。
 
