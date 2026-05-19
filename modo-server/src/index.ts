@@ -79,27 +79,29 @@ function start() {
 function migrateEncryptTodos(): void {
   const db = getDb();
   const BATCH_SIZE = 500;
+  const select = db.prepare(
+    "SELECT id, text FROM todos WHERE text NOT LIKE 'ENC:%' LIMIT ?"
+  );
+  const update = db.prepare("UPDATE todos SET text = ? WHERE id = ?");
+  const migrateBatch = db.transaction((rows: { id: string; text: string }[]) => {
+    for (const row of rows) {
+      update.run(encryptTodoText(row.text), row.id);
+    }
+  });
+
   let migrated = 0;
 
   while (true) {
-    const rows = db.prepare(
-      "SELECT id, text FROM todos WHERE text NOT LIKE 'ENC:%' LIMIT ?"
-    ).all(BATCH_SIZE) as { id: string; text: string }[];
-
+    const rows = select.all(BATCH_SIZE) as { id: string; text: string }[];
     if (rows.length === 0) break;
 
-    const update = db.prepare("UPDATE todos SET text = ? WHERE id = ?");
-    db.transaction(() => {
-      for (const row of rows) {
-        try {
-          update.run(encryptTodoText(row.text), row.id);
-        } catch (err) {
-          logger.error(`Failed to encrypt todo ${row.id}:`, err);
-        }
-      }
-    })();
-
-    migrated += rows.length;
+    try {
+      migrateBatch(rows);
+      migrated += rows.length;
+    } catch (err) {
+      logger.error(`Migration batch failed (${rows.length} rows), stopping:`, err);
+      break;
+    }
   }
 
   if (migrated > 0) {
