@@ -7,7 +7,8 @@ import compression from "compression";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import morgan from "morgan";
-import { initDatabase } from "./config/database.js";
+import { initDatabase, getDb } from "./config/database.js";
+import { encryptTodoText } from "./config/secrets.js";
 import { logger, stream } from "./config/logger.js";
 import authRoutes from "./routes/auth.js";
 import todoRoutes from "./routes/todos.js";
@@ -64,6 +65,7 @@ app.get("{*splat}", (_req, res) => {
 
 function start() {
   initDatabase();
+  migrateEncryptTodos();
 
   const server = app.listen(port, () => {
     logger.info(`Modo running at http://localhost:${port}`);
@@ -72,6 +74,37 @@ function start() {
   server.timeout = 30000;
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
+}
+
+function migrateEncryptTodos(): void {
+  const db = getDb();
+  const BATCH_SIZE = 500;
+  let migrated = 0;
+
+  while (true) {
+    const rows = db.prepare(
+      "SELECT id, text FROM todos WHERE text NOT LIKE 'ENC:%' LIMIT ?"
+    ).all(BATCH_SIZE) as { id: string; text: string }[];
+
+    if (rows.length === 0) break;
+
+    const update = db.prepare("UPDATE todos SET text = ? WHERE id = ?");
+    db.transaction(() => {
+      for (const row of rows) {
+        try {
+          update.run(encryptTodoText(row.text), row.id);
+        } catch (err) {
+          logger.error(`Failed to encrypt todo ${row.id}:`, err);
+        }
+      }
+    })();
+
+    migrated += rows.length;
+  }
+
+  if (migrated > 0) {
+    logger.info(`Migrated ${migrated} todos to encrypted storage`);
+  }
 }
 
 start();
