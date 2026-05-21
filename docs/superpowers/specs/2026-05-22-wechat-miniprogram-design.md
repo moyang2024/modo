@@ -6,18 +6,19 @@
 
 ## 概述
 
-为 modo（橘子の待办）开发微信小程序版本。功能范围：微信授权登录、待办 CRUD、今日视图、日历视图（含农历）。后端复用现有 Express API，新增微信登录和账号绑定接口。
+为 modo（橘子の待办）开发微信小程序版本。功能范围：微信授权登录、待办 CRUD、今日视图、日历视图（含农历）。后端复用现有 Express API，新增微信登录接口。Web 账号绑定接口预留，UI 留待后续迭代。
 
 ## 技术选型
 
 | 层 | 技术 |
 |---|---|
-| 框架 | Taro 4 (React) |
+| 框架 | Taro 4.x (React)，锁定具体 minor 版本 |
 | 语言 | TypeScript |
 | UI | 手写组件，复刻 Web 版暖色 + 毛玻璃风格 |
 | 后端 | 复用现有 modo-server (Express 5 + SQLite) |
 | 认证 | 微信授权登录 (openid) + JWT |
 | 构建 | Taro CLI + 微信开发者工具 |
+| 农历库 | lunar-javascript（与 Web 版一致） |
 
 ## 项目结构
 
@@ -49,7 +50,7 @@ modo-miniprogram/
     ├── store/
     │   └── auth.ts              # 认证状态管理 + token 持久化
     └── utils/
-        ├── lunar.ts             # 农历计算
+        ├── lunar.ts             # 农历计算（使用 lunar-javascript）
         └── date.ts              # 日期格式化工具
 ```
 
@@ -73,23 +74,38 @@ modo-miniprogram/
 
 1. 小程序调用 `Taro.login()` 获取临时 `code`
 2. 将 `code` 发送到 `POST /api/auth/wechat-login`
-3. 后端用 `code` + `appid` + `appsecret` 调用微信 `jscode2session` 接口，换取 `openid`
+3. 后端用 `code` + `appid` + `appsecret` 调用微信 `jscode2session` 接口，换取 `openid` + `session_key`
 4. 后端查找 `users` 表中匹配的 `openid`：
-   - 有 → 直接返回 JWT（已绑定用户）
-   - 没有 → 创建新用户（name="微信用户"，无邮箱/密码），返回 JWT
+   - 有 → 直接返回 JWT（已注册用户）
+   - 没有 → 创建新用户（name="微信用户"，email=null，password_hash=null），返回 JWT
 5. 小程序收到 JWT，存入 `Taro.setStorageSync('modo_token', token)`
 
-### Web 账号绑定
+**session_key 处理**：后端不持久化 `session_key`。MVP 阶段不涉及手机号解密等需要 session_key 的功能，如后续需要再扩展。
 
-小程序用户可在设置中绑定已有 Web 账号，绑定后两端共享数据：
+**unionid**：MVP 阶段不处理 unionid。当前只有一个小程序，无需跨应用识别用户。
 
-1. 用户输入邮箱 + 密码
+### Web 账号绑定（Post-MVP，接口预留）
+
+绑定功能在 MVP 阶段不做 UI，但后端接口在本次一并实现。
+
+**绑定流程**：
+1. 用户在小程序中输入 Web 版邮箱 + 密码
 2. 调用 `POST /api/auth/bind-email`
-3. 后端验证邮箱密码后：
-   - 将 openid 写入该邮箱对应的用户记录
-   - 将小程序创建的待办数据迁移到目标用户下
-   - 返回新 JWT
+3. 后端在数据库事务中执行：
+   - 验证邮箱密码（bcryptjs compare）
+   - 检查目标用户是否已绑定其他 openid（返回错误"该账号已绑定其他微信"）
+   - 检查当前用户是否已绑定邮箱（返回错误"已绑定账号"）
+   - 将小程序用户的待办迁移到目标用户下（`UPDATE todos SET user_id = ? WHERE user_id = ?`）
+   - 将 openid 写入目标用户记录
+   - 删除小程序创建的临时用户记录
+   - 返回新 JWT（指向目标用户）
 4. 绑定成功，Web 和小程序共享同一份数据
+
+**错误场景**：
+- 邮箱或密码错误 → 401 "邮箱或密码错误"
+- 目标用户已有 openid → 409 "该账号已绑定其他微信"
+- 当前用户已有 email → 409 "已绑定 Web 账号"
+- 重复提交 → 幂等处理，已绑定状态返回当前 JWT
 
 ## 后端改动
 
@@ -100,19 +116,60 @@ modo-miniprogram/
 
 ### 数据库变更
 
-`users` 表新增字段：
+SQLite 不支持 `ALTER COLUMN`，需要通过表重建迁移。在 `database.ts` 的 migration 逻辑中执行：
 
 ```sql
-ALTER TABLE users ADD COLUMN openid TEXT;
+-- Step 1: 创建新 users 表（email 和 password_hash 改为可空）
+CREATE TABLE users_new (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT UNIQUE,
+  password_hash TEXT,
+  avatar TEXT,
+  openid TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Step 2: 复制数据
+INSERT INTO users_new (id, name, email, password_hash, avatar, openid, created_at)
+SELECT id, name, email, password_hash, avatar, NULL, created_at FROM users;
+
+-- Step 3: 替换旧表
+DROP TABLE users;
+ALTER TABLE users_new RENAME TO users;
+
+-- Step 4: 重建索引
 CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 ```
+
+迁移在服务启动时执行，通过 try/catch 保证幂等性（表已存在则跳过）。
 
 ### 新增 API 端点
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/auth/wechat-login` | 微信登录：接收 code → 换 openid → 查/创用户 → 返回 JWT |
-| POST | `/api/auth/bind-email` | 绑定 Web 账号：验证邮箱密码 → 关联 openid → 迁移数据 → 返回新 JWT |
+| POST | `/api/auth/bind-email` | 绑定 Web 账号（Post-MVP UI）：事务内验证 + 迁移 + 关联 |
+
+### 速率限制
+
+在 `index.ts` 中为新端点注册速率限制器：
+
+```typescript
+app.post('/api/auth/wechat-login', rateLimit({ windowMs: 60000, max: 30 }), wechatLogin);
+app.post('/api/auth/bind-email', authMiddleware, rateLimit({ windowMs: 60000, max: 5 }), bindEmail);
+```
+
+- `wechat-login`：每分钟 30 次（防止 code 重放攻击）
+- `bind-email`：需登录 + 每分钟 5 次（防暴力破解）
+
+### 加密兼容性
+
+待办文本加密（AES-256-GCM）基于 `JWT_SECRET` 派生，与用户身份无关。小程序的待办数据同样享受加密保护。绑定账号时的数据迁移仅修改 `user_id`，不影响加密/解密逻辑。
+
+### AuthedRequest 适配
+
+现有后端 `AuthedRequest.userId` 不受影响。新增的微信用户同样通过 JWT payload 中的 `userId` 标识。后端代码中不应假设 `user.email` 存在（日志和响应中需做空值检查）。
 
 ## API 层
 
@@ -124,13 +181,18 @@ CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 - 统一错误处理：网络错误、服务端错误通过 `Taro.showToast` 提示
 - 基础 URL 从 `Taro.getEnv()` 区分环境
 - 10 秒请求超时
+- 页面切走时（`Taro.useDidHide`）取消未完成的请求，避免内存泄漏
 
 ### api.ts
 
 复用 Web 版接口定义，移植类型（User, Todo 等）：
 - `wechatLogin(code)`
-- `bindEmail(email, password)`
 - `getTodos(date)` / `createTodo(data)` / `updateTodo(id, data)` / `deleteTodo(id)`
+
+日历视图拉取月度数据使用现有 `getTodos` 的 `from` + `to` 参数：
+```typescript
+getTodos({ from: '2026-05-01', to: '2026-05-31' })
+```
 
 ## UI 设计
 
@@ -145,7 +207,7 @@ CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 ### 页面布局
 
 **今日视图**：
-- 顶部问候语 + 日期
+- 顶部问候语（基于时段："早上好"/"下午好"/"晚上好" + 用户名）+ 日期
 - 3 个 StatCard（剩余/已完成/紧急），毛玻璃背景
 - 待办列表（TodoItem 组件）
 - 底部浮动 "+" 按钮 → 弹出新增待办弹窗
@@ -171,13 +233,18 @@ CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 
 底部半屏弹窗：文本输入框 + 三个优先级按钮 + 确认按钮。默认日期为今天。
 
+### 包体积控制
+
+微信小程序主包限制 2MB。MVP 包含两个简单页面 + 组件，预计在 1MB 以内。若超出，将农历库 `lunar-javascript` 通过分包异步加载。
+
 ## 数据流与错误处理
 
 ### 数据刷新
 
 - 每个页面通过 `Taro.useDidShow` 在页面显示时拉取最新数据
-- 今日视图：进入时调 `getTodos(today)`
-- 日历视图：进入时调 `getTodos(month)`，点击日期从缓存过滤展示
+- `Taro.useDidHide` 中取消未完成请求（AbortController）
+- 今日视图：进入时调 `getTodos({ date: today })`
+- 日历视图：进入时调 `getTodos({ from: monthStart, to: monthEnd })`，点击日期从缓存过滤展示
 
 ### 乐观更新
 
@@ -197,7 +264,9 @@ CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 ### 本地缓存
 
 - `Taro.setStorageSync('modo_todos', data)` 缓存最近待办数据
-- 离线/弱网优先展示缓存，网络恢复后静默刷新
+- 缓存仅在服务端确认成功后写入（不缓存乐观更新的中间状态）
+- 离线/弱网时优先展示缓存数据（只读展示，不缓存写操作）
+- 网络恢复后静默刷新，覆盖缓存
 
 ## 开发与部署
 
@@ -215,7 +284,8 @@ CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 ### 后端部署调整
 
 - 新增环境变量 `WECHAT_APPID`、`WECHAT_APPSECRET`
-- 数据库 migration：`users` 表新增 `openid` 列
+- 数据库 migration：users 表重建（email/password_hash 可空 + 新增 openid）
+- `index.ts` 中为新端点注册速率限制器
 - 微信后台配置 request 合法域名
 
 ## MVP 不包含
@@ -223,5 +293,6 @@ CREATE UNIQUE INDEX idx_users_openid ON users(openid) WHERE openid IS NOT NULL;
 以下功能留待后续迭代：
 - 统计图表（StatsView）
 - 通知提醒（微信订阅消息）
-- 设置页（含 Web 账号绑定入口，MVP 阶段绑定接口预留但不做 UI）
+- 设置页 + Web 账号绑定 UI（后端接口已预留）
 - 小程序更新检查
+- 离线写操作队列
