@@ -1,13 +1,44 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "motion/react";
-import { Bell, BellOff, Clock, Save } from "lucide-react";
+import { Bell, BellOff, Clock } from "lucide-react";
 import { api } from "../api";
+import { TimePicker } from "./TimePicker";
 
 export function SettingsView() {
   const [enabled, setEnabled] = useState(true);
   const [time, setTime] = useState("09:00");
-  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout>>(null);
+
+  const doSave = useCallback(async (newEnabled: boolean, newTime: string) => {
+    try {
+      const result = await api.updateSettings({
+        dailyReminderEnabled: newEnabled,
+        dailyReminderTime: newTime,
+      });
+      setEnabled(result.dailyReminderEnabled);
+      setTime(result.dailyReminderTime);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+    } catch (err) {
+      console.error("Failed to save settings:", err);
+    }
+  }, []);
+
+  const handleToggle = () => {
+    const next = !enabled;
+    setEnabled(next);
+    doSave(next, time);
+  };
+
+  const handleTimeChange = (newTime: string | null) => {
+    if (newTime) {
+      setTime(newTime);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => doSave(enabled, newTime), 800);
+    }
+  };
 
   useEffect(() => {
     api.getSettings().then((s) => {
@@ -15,25 +46,6 @@ export function SettingsView() {
       setTime(s.dailyReminderTime);
     }).catch(console.error);
   }, []);
-
-  const handleSave = async () => {
-    setSaving(true);
-    setSaved(false);
-    try {
-      const result = await api.updateSettings({
-        dailyReminderEnabled: enabled,
-        dailyReminderTime: time,
-      });
-      setEnabled(result.dailyReminderEnabled);
-      setTime(result.dailyReminderTime);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err) {
-      console.error("Failed to save settings:", err);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <motion.div
@@ -51,6 +63,16 @@ export function SettingsView() {
             <h3 className="text-stone-800">每日提醒</h3>
             <p className="text-sm text-stone-500">每天定时推送今日待办汇总</p>
           </div>
+          {saved && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="ml-auto rounded-lg bg-emerald-50 px-2 py-0.5 text-xs text-emerald-500"
+            >
+              已保存
+            </motion.span>
+          )}
         </div>
 
         <div className="space-y-4">
@@ -66,7 +88,7 @@ export function SettingsView() {
               </span>
             </div>
             <button
-              onClick={() => setEnabled(!enabled)}
+              onClick={handleToggle}
               className={`relative h-6 w-11 rounded-full transition-colors ${
                 enabled ? "bg-orange-400" : "bg-stone-300"
               }`}
@@ -84,31 +106,23 @@ export function SettingsView() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-orange-50/40 px-4 py-3"
+              className="space-y-3"
             >
-              <Clock className="h-4 w-4 text-orange-500" />
-              <span className="text-sm text-stone-600">提醒时间</span>
-              <input
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className="ml-auto rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-sm text-stone-700 outline-none focus:border-orange-400"
-              />
+              <div className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-orange-50/40 px-4 py-3">
+                <Clock className="h-4 w-4 text-orange-500" />
+                <span className="text-sm text-stone-600">提醒时间</span>
+                <button
+                  onClick={() => setPickerOpen(!pickerOpen)}
+                  className="ml-auto rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-1.5 text-sm font-medium text-white shadow-sm shadow-orange-300/40 transition hover:shadow-md"
+                >
+                  {time}
+                </button>
+              </div>
+              {pickerOpen && (
+                <TimePicker value={time} onChange={handleTimeChange} />
+              )}
             </motion.div>
           )}
-        </div>
-
-        <div className="mt-5 flex justify-end">
-          <motion.button
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-5 py-2 text-sm text-white shadow-md shadow-orange-300/40 disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? "保存中..." : saved ? "已保存" : "保存"}
-          </motion.button>
         </div>
       </div>
 

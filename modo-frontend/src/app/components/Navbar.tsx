@@ -10,7 +10,6 @@ const NAV_ITEMS: { id: ViewId; label: string; icon: typeof ListTodo }[] = [
   { id: "today", label: "今日", icon: ListTodo },
   { id: "calendar", label: "日历", icon: CalendarDays },
   { id: "stats", label: "统计", icon: BarChart3 },
-  { id: "settings", label: "设置", icon: Settings },
 ];
 
 interface NavbarProps {
@@ -128,6 +127,16 @@ export function Navbar({ active, onChange }: NavbarProps) {
               >
                 <Info className="h-4 w-4" />
                 关于
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onChange("settings");
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-stone-600 transition hover:bg-orange-50 hover:text-orange-500"
+              >
+                <Settings className="h-4 w-4" />
+                设置
               </button>
               <button
                 onClick={() => {

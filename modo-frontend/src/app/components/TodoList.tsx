@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Check, Plus, Trash2, Pencil, Sparkles, Bell, BellRing } from "lucide-react";
+import { TimePicker } from "./TimePicker";
 
 export interface Todo {
   id: string;
@@ -251,35 +252,13 @@ export function TodoList({
                 </button>
               </div>
               {reminderTodoId === todo.id && (
-                <div className="flex items-center gap-1">
-                  <input
-                    type="time"
-                    value={todo.reminder_time ?? ""}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        onSetReminder(todo.id, e.target.value);
-                      }
-                    }}
-                    className="w-24 rounded-lg border border-orange-200 bg-white px-2 py-1 text-xs outline-none focus:border-orange-400"
-                  />
-                  {todo.reminder_time && (
-                    <button
-                      onClick={() => {
-                        onSetReminder(todo.id, null);
-                        setReminderTodoId(null);
-                      }}
-                      className="rounded-lg px-1.5 py-1 text-xs text-stone-400 hover:bg-rose-50 hover:text-rose-500"
-                    >
-                      清除
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setReminderTodoId(null)}
-                    className="rounded-lg px-1.5 py-1 text-xs text-stone-400 hover:bg-orange-50"
-                  >
-                    收起
-                  </button>
-                </div>
+                <TimePicker
+                  value={todo.reminder_time}
+                  onChange={(time) => {
+                    if (time) onSetReminder(todo.id, time);
+                  }}
+                  compact
+                />
               )}
             </motion.div>
           ))}
