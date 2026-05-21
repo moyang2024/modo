@@ -87,15 +87,15 @@ export const api = {
     );
   },
 
-  createTodo: (text: string, priority: string, date: string) =>
+  createTodo: (text: string, priority: string, date: string, reminder_time?: string | null) =>
     request<TodoResponse>("/todos", {
       method: "POST",
-      body: JSON.stringify({ text, priority, date }),
+      body: JSON.stringify({ text, priority, date, reminder_time: reminder_time ?? null }),
     }),
 
   updateTodo: (
     id: string,
-    updates: Partial<{ text: string; done: boolean; priority: string }>
+    updates: Partial<{ text: string; done: boolean; priority: string; reminder_time: string | null }>
   ) =>
     request<TodoResponse>(`/todos/${id}`, {
       method: "PUT",
@@ -106,6 +106,23 @@ export const api = {
     request<{ success: boolean }>(`/todos/${id}`, { method: "DELETE" }),
 
   getChangelogs: () => request<ChangelogEntry[]>("/changelogs"),
+
+  // Settings
+  getSettings: () =>
+    request<{ dailyReminderEnabled: boolean; dailyReminderTime: string }>("/settings"),
+
+  updateSettings: (settings: { dailyReminderEnabled?: boolean; dailyReminderTime?: string }) =>
+    request<{ dailyReminderEnabled: boolean; dailyReminderTime: string }>("/settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
+
+  // Notifications
+  checkNotifications: () =>
+    request<{
+      todos: { id: string; text: string; priority: string; date: string }[];
+      daily: { shouldNotify: boolean; total: number; urgent: number };
+    }>("/notifications/check"),
 };
 
 export interface ChangelogEntry {
@@ -120,4 +137,5 @@ export interface TodoResponse {
   done: boolean;
   priority: "low" | "mid" | "high";
   date: string;
+  reminder_time: string | null;
 }

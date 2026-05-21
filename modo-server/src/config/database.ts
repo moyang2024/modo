@@ -38,6 +38,7 @@ const SCHEMA = `
     user_id TEXT NOT NULL,
     text TEXT NOT NULL,
     done INTEGER NOT NULL DEFAULT 0,
+    reminder_time TEXT,
     priority TEXT NOT NULL CHECK(priority IN ('low', 'mid', 'high')),
     date TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -65,9 +66,24 @@ const SCHEMA = `
     text TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS user_settings (
+    user_id TEXT PRIMARY KEY,
+    daily_reminder_enabled INTEGER NOT NULL DEFAULT 1,
+    daily_reminder_time TEXT NOT NULL DEFAULT '09:00',
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `;
 
 db.exec(SCHEMA);
+
+// Migrate: add reminder_time column to todos if not exists
+try {
+  db.exec("ALTER TABLE todos ADD COLUMN reminder_time TEXT");
+  logger.info("Migration: added reminder_time column to todos");
+} catch {
+  // Column already exists, ignore
+}
 
 export function getDb(): Database.Database {
   return db;

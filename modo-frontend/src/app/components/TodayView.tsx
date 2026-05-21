@@ -8,6 +8,7 @@ interface TodayViewProps {
   onToggle: (id: string) => void;
   onUpdate: (id: string, text: string) => void;
   onDelete: (id: string) => void;
+  onSetReminder: (id: string, time: string | null) => void;
 }
 
 export function TodayView({
@@ -16,6 +17,7 @@ export function TodayView({
   onToggle,
   onUpdate,
   onDelete,
+  onSetReminder,
 }: TodayViewProps) {
   const today = new Date();
   const done = todos.filter((t) => t.done).length;
@@ -86,6 +88,7 @@ export function TodayView({
         onToggle={onToggle}
         onUpdate={onUpdate}
         onDelete={onDelete}
+        onSetReminder={onSetReminder}
       />
     </div>
   );

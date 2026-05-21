@@ -11,6 +11,7 @@ export interface Todo {
   done: boolean;
   priority: "low" | "mid" | "high";
   date: string;
+  reminder_time: string | null;
 }
 
 export interface TodoRow {
@@ -20,8 +21,15 @@ export interface TodoRow {
   done: number;
   priority: "low" | "mid" | "high";
   date: string;
+  reminder_time: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface SettingsRow {
+  user_id: string;
+  daily_reminder_enabled: number;
+  daily_reminder_time: string;
 }
 
 export interface AuthPayload {

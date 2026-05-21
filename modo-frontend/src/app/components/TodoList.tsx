@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Plus, Trash2, Pencil, Sparkles } from "lucide-react";
+import { Check, Plus, Trash2, Pencil, Sparkles, Bell, BellRing } from "lucide-react";
 
 export interface Todo {
   id: string;
@@ -8,6 +8,7 @@ export interface Todo {
   done: boolean;
   priority: "low" | "mid" | "high";
   date: string;
+  reminder_time: string | null;
 }
 
 interface TodoListProps {
@@ -17,6 +18,7 @@ interface TodoListProps {
   onToggle: (id: string) => void;
   onUpdate: (id: string, text: string) => void;
   onDelete: (id: string) => void;
+  onSetReminder: (id: string, time: string | null) => void;
 }
 
 const PRIORITY_STYLES: Record<Todo["priority"], string> = {
@@ -45,11 +47,13 @@ export function TodoList({
   onToggle,
   onUpdate,
   onDelete,
+  onSetReminder,
 }: TodoListProps) {
   const [input, setInput] = useState("");
   const [priority, setPriority] = useState<Todo["priority"]>("mid");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const [reminderTodoId, setReminderTodoId] = useState<string | null>(null);
 
   const handleAdd = () => {
     if (!input.trim()) return;
@@ -217,6 +221,20 @@ export function TodoList({
 
               <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
                 <button
+                  onClick={() => setReminderTodoId(reminderTodoId === todo.id ? null : todo.id)}
+                  className={`rounded-lg p-1.5 ${
+                    todo.reminder_time
+                      ? "text-orange-500 hover:bg-orange-50"
+                      : "text-stone-400 hover:bg-orange-50 hover:text-orange-500"
+                  }`}
+                >
+                  {todo.reminder_time ? (
+                    <BellRing className="h-3.5 w-3.5" />
+                  ) : (
+                    <Bell className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                <button
                   onClick={() => {
                     setEditingId(todo.id);
                     setEditText(todo.text);
@@ -232,6 +250,37 @@ export function TodoList({
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
+              {reminderTodoId === todo.id && (
+                <div className="flex items-center gap-1">
+                  <input
+                    type="time"
+                    value={todo.reminder_time ?? ""}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        onSetReminder(todo.id, e.target.value);
+                      }
+                    }}
+                    className="w-24 rounded-lg border border-orange-200 bg-white px-2 py-1 text-xs outline-none focus:border-orange-400"
+                  />
+                  {todo.reminder_time && (
+                    <button
+                      onClick={() => {
+                        onSetReminder(todo.id, null);
+                        setReminderTodoId(null);
+                      }}
+                      className="rounded-lg px-1.5 py-1 text-xs text-stone-400 hover:bg-rose-50 hover:text-rose-500"
+                    >
+                      清除
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setReminderTodoId(null)}
+                    className="rounded-lg px-1.5 py-1 text-xs text-stone-400 hover:bg-orange-50"
+                  >
+                    收起
+                  </button>
+                </div>
+              )}
             </motion.div>
           ))}
         </AnimatePresence>

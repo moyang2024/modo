@@ -8,6 +8,8 @@ import { AuthPage } from "./components/AuthPage";
 import { Navbar, type ViewId } from "./components/Navbar";
 import { TodayView } from "./components/TodayView";
 import { StatsView } from "./components/StatsView";
+import { SettingsView } from "./components/SettingsView";
+import { NotificationManager } from "./components/NotificationManager";
 import { api } from "./api";
 
 function toKey(d: Date) {
@@ -33,17 +35,24 @@ const VIEW_META: Record<ViewId, { eyebrow: string; title: string; sub: string }>
     title: "回顾你的努力轨迹",
     sub: "每一份完成都值得被看见",
   },
+  settings: {
+    eyebrow: "SETTINGS · CONFIG",
+    title: "通知与提醒",
+    sub: "按你的节奏来",
+  },
 };
 
 const PATH_TO_VIEW: Record<string, ViewId> = {
   "/today": "today",
   "/calendar": "calendar",
   "/stats": "stats",
+  "/settings": "settings",
 };
 const VIEW_TO_PATH: Record<ViewId, string> = {
   today: "/today",
   calendar: "/calendar",
   stats: "/stats",
+  settings: "/settings",
 };
 
 function Dashboard() {
@@ -140,6 +149,19 @@ function Dashboard() {
         setTodosByDate((prev) => ({ ...prev, [targetKey]: backup }));
       }
     },
+    onSetReminder: async (id: string, reminder_time: string | null) => {
+      setTodosByDate((prev) => ({
+        ...prev,
+        [targetKey]: (prev[targetKey] ?? []).map((t) =>
+          t.id === id ? { ...t, reminder_time } : t
+        ),
+      }));
+      try {
+        await api.updateTodo(id, { reminder_time });
+      } catch {
+        await loadTodos();
+      }
+    },
   });
 
   const todayHandlers = makeHandlers(todayKey);
@@ -156,6 +178,7 @@ function Dashboard() {
 
       <div className="relative px-6 pt-4 pb-10">
         <Navbar active={view} onChange={setView} />
+        <NotificationManager />
 
         <div className="mx-auto max-w-3xl">
           <AnimatePresence mode="wait">
@@ -209,6 +232,8 @@ function Dashboard() {
               )}
 
               {view === "stats" && <StatsView todosByDate={todosByDate} />}
+
+              {view === "settings" && <SettingsView />}
             </motion.div>
           </AnimatePresence>
 
@@ -260,6 +285,14 @@ export default function App() {
         />
         <Route
           path="/stats"
+          element={(
+            <RequireAuth>
+              <Dashboard />
+            </RequireAuth>
+          )}
+        />
+        <Route
+          path="/settings"
           element={(
             <RequireAuth>
               <Dashboard />

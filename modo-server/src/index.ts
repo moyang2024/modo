@@ -13,6 +13,8 @@ import { logger, stream } from "./config/logger.js";
 import authRoutes from "./routes/auth.js";
 import todoRoutes from "./routes/todos.js";
 import changelogRoutes from "./routes/changelogs.js";
+import settingsRoutes from "./routes/settings.js";
+import notificationRoutes from "./routes/notifications.js";
 
 dotenv.config();
 
@@ -52,6 +54,8 @@ app.use("/api/auth/send-code", authLimiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/todos", todoRoutes);
 app.use("/api/changelogs", changelogRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/notifications", notificationRoutes);
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", uptime: process.uptime() });
 });

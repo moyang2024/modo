@@ -1,15 +1,16 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CalendarDays, ListTodo, BarChart3, LogOut, Sparkles, Info } from "lucide-react";
+import { CalendarDays, ListTodo, BarChart3, LogOut, Sparkles, Info, Settings } from "lucide-react";
 import { useAuth } from "./AuthContext";
 import { AboutDialog } from "./AboutDialog";
 
-export type ViewId = "today" | "calendar" | "stats";
+export type ViewId = "today" | "calendar" | "stats" | "settings";
 
 const NAV_ITEMS: { id: ViewId; label: string; icon: typeof ListTodo }[] = [
   { id: "today", label: "今日", icon: ListTodo },
   { id: "calendar", label: "日历", icon: CalendarDays },
   { id: "stats", label: "统计", icon: BarChart3 },
+  { id: "settings", label: "设置", icon: Settings },
 ];
 
 interface NavbarProps {

@@ -20,6 +20,7 @@ function rowToTodo(row: TodoRow): Todo {
     done: row.done === 1,
     priority: row.priority,
     date: row.date,
+    reminder_time: row.reminder_time,
   };
 }
 
@@ -57,10 +58,11 @@ router.get("/", (req: Request, res: Response) => {
 router.post("/", (req: Request, res: Response) => {
   try {
   const { userId } = req as AuthedRequest;
-  const { text, priority, date } = req.body as {
+  const { text, priority, date, reminder_time } = req.body as {
     text?: string;
     priority?: string;
     date?: string;
+    reminder_time?: string | null;
   };
 
   if (!text || !priority || !date) {
@@ -75,8 +77,8 @@ router.post("/", (req: Request, res: Response) => {
 
   const id = randomUUID();
   run(
-    "INSERT INTO todos (id, user_id, text, done, priority, date) VALUES (?, ?, ?, 0, ?, ?)",
-    [id, userId, encryptTodoText(text), priority, date]
+    "INSERT INTO todos (id, user_id, text, done, priority, date, reminder_time) VALUES (?, ?, ?, 0, ?, ?, ?)",
+    [id, userId, encryptTodoText(text), priority, date, reminder_time ?? null]
   );
 
   const row = get<TodoRow>("SELECT * FROM todos WHERE id = ?", [id])!;
@@ -92,7 +94,7 @@ router.put("/:id", (req: Request, res: Response) => {
   try {
   const { userId } = req as AuthedRequest;
   const { id } = req.params as { id: string };
-  const updates = req.body as Partial<Pick<Todo, "text" | "done" | "priority">>;
+  const updates = req.body as Partial<Pick<Todo, "text" | "done" | "priority"> & { reminder_time: string | null }>;
 
   const existing = get<TodoRow>("SELECT * FROM todos WHERE id = ? AND user_id = ?", [id, userId]);
 
@@ -112,6 +114,11 @@ router.put("/:id", (req: Request, res: Response) => {
       return;
     }
     sets.push("priority = ?"); values.push(updates.priority);
+  }
+
+  if (updates.reminder_time !== undefined) {
+    sets.push("reminder_time = ?");
+    values.push(updates.reminder_time);
   }
 
   if (sets.length === 0) {
