@@ -63,4 +63,16 @@ export const api = {
       url: `/todos/${id}`,
       method: "DELETE",
     }),
+
+  subscribeNotification: (tickset: string) =>
+    request<{ success: boolean }>({
+      url: "/notifications/subscribe",
+      method: "POST",
+      data: { tickset },
+    }),
+
+  getSettings: () =>
+    request<{ dailyReminderEnabled: boolean; dailyReminderTime: string }>({
+      url: "/settings",
+    }),
 };
