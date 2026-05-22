@@ -73,6 +73,20 @@ const SCHEMA = `
     daily_reminder_time TEXT NOT NULL DEFAULT '09:00',
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS subscribe_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    tickset TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS notification_log (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    sent_at TEXT DEFAULT (datetime('now')),
+    status TEXT NOT NULL
+  );
 `;
 
 db.exec(SCHEMA);
