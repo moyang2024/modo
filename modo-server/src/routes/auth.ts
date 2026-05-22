@@ -241,4 +241,65 @@ router.post("/login", (req: Request<object, object, LoginBody>, res: Response) =
   });
 });
 
+// --- WeChat Mini Program Login ---
+
+interface WechatLoginBody {
+  code: string;
+}
+
+router.post("/wechat-login", async (req: Request<object, object, WechatLoginBody>, res: Response) => {
+  const { code } = req.body;
+
+  if (!code) {
+    res.status(400).json({ error: "缺少登录凭证" });
+    return;
+  }
+
+  const appid = process.env.WECHAT_APPID;
+  const appsecret = process.env.WECHAT_APPSECRET;
+
+  if (!appid || !appsecret) {
+    logger.error("WeChat login attempted but WECHAT_APPID/WECHAT_APPSECRET not configured");
+    res.status(500).json({ error: "微信登录未配置" });
+    return;
+  }
+
+  let openid: string;
+  try {
+    const wxUrl = `https://api.weixin.qq.com/sns/jscode2session?appid=${appid}&secret=${appsecret}&js_code=${code}&grant_type=authorization_code`;
+    const wxRes = await fetch(wxUrl);
+    const wxData = await wxRes.json() as { openid?: string; errcode?: number; errmsg?: string };
+
+    if (!wxData.openid) {
+      logger.warn("WeChat jscode2session failed: errcode=%s, errmsg=%s", wxData.errcode, wxData.errmsg);
+      res.status(401).json({ error: "微信登录失败" });
+      return;
+    }
+    openid = wxData.openid;
+  } catch (err) {
+    logger.error("WeChat API request failed:", err);
+    res.status(500).json({ error: "微信服务异常" });
+    return;
+  }
+
+  let user = get<{ id: string; name: string; email: string | null; avatar: string | null }>(
+    "SELECT id, name, email, avatar FROM users WHERE openid = ?",
+    [openid]
+  );
+
+  if (!user) {
+    const id = randomUUID();
+    run("INSERT INTO users (id, name, openid) VALUES (?, ?, ?)", [id, "微信用户", openid]);
+    user = { id, name: "微信用户", email: null, avatar: null };
+    logger.info("New WeChat user created: %s", id);
+  }
+
+  const token = jwt.sign({ userId: user.id } satisfies AuthPayload, secret, { expiresIn: "7d" });
+
+  res.json({
+    token,
+    user: { id: user.id, name: user.name, email: user.email, avatar: user.avatar },
+  });
+});
+
 export default router;
