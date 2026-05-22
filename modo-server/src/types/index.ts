@@ -36,3 +36,17 @@ export interface SettingsRow {
 export interface AuthPayload {
   userId: string;
 }
+
+export interface SubscribeTokenRow {
+  id: string;
+  user_id: string;
+  tickset: string;
+  created_at: string;
+}
+
+export interface NotificationLogRow {
+  id: string;
+  user_id: string;
+  sent_at: string;
+  status: string;
+}

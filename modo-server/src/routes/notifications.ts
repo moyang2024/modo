@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
-import { all, get } from "../config/database.js";
+import crypto from "crypto";
+import { all, get, run } from "../config/database.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { logger } from "../config/logger.js";
 import { decryptTodoText } from "../config/secrets.js";
@@ -56,6 +57,33 @@ router.get("/check", (req: Request, res: Response) => {
   } catch (err) {
     logger.error("Failed to check notifications:", err);
     res.status(500).json({ error: "检查通知失败" });
+  }
+});
+
+// POST /notifications/subscribe
+router.post("/subscribe", (req: Request, res: Response) => {
+  try {
+    const { userId } = req as AuthedRequest;
+    const { tickset } = req.body;
+
+    if (!tickset) {
+      res.status(400).json({ error: "tickset is required" });
+      return;
+    }
+
+    const user = get<{ openid: string | null }>("SELECT openid FROM users WHERE id = ?", [userId]);
+    if (!user || !user.openid) {
+      res.status(400).json({ error: "WeChat openid required" });
+      return;
+    }
+
+    const id = crypto.randomUUID();
+    run("INSERT INTO subscribe_tokens (id, user_id, tickset) VALUES (?, ?, ?)", [id, userId, tickset]);
+
+    res.json({ success: true });
+  } catch (err) {
+    logger.error("Failed to subscribe:", err);
+    res.status(500).json({ error: "订阅失败" });
   }
 });
 
