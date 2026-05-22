@@ -14,7 +14,7 @@ import authRoutes from "./routes/auth.js";
 import todoRoutes from "./routes/todos.js";
 import changelogRoutes from "./routes/changelogs.js";
 import settingsRoutes from "./routes/settings.js";
-import notificationRoutes from "./routes/notifications.js";
+import notificationRoutes, { sendDailyNotifications } from "./routes/notifications.js";
 
 dotenv.config();
 
@@ -88,6 +88,13 @@ app.get("{*splat}", (_req, res) => {
 function start() {
   initDatabase();
   migrateEncryptTodos();
+
+  const db = getDb();
+
+  // Daily notification scheduler — runs every 60 seconds
+  setInterval(() => {
+    sendDailyNotifications(db).catch(err => console.error("Notification scheduler error:", err));
+  }, 60_000);
 
   const server = app.listen(port, () => {
     logger.info(`Modo running at http://localhost:${port}`);
