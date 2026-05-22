@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # ============================================================
 # Modo 一键部署脚本 — Ubuntu 20.04 / 22.04 / 24.04
-# 用法: sudo bash deploy-ubuntu.sh [域名] [SMTP授权码] [微信AppSecret]
-# 示例: sudo bash deploy-ubuntu.sh todo.example.com YOUR_SMTP_CODE YOUR_WECHAT_APPSECRET
 #
-# 可重复执行 — 首次自动克隆，后续自动拉取最新代码
+# 首次部署（带参数）:
+#   sudo bash deploy-ubuntu.sh 域名 SMTP授权码 微信AppSecret
+#   示例: sudo bash deploy-ubuntu.sh todo.example.com SMTP_CODE WX_SECRET
+#
+# 后续部署（无需参数，自动复用已保存配置）:
+#   sudo bash deploy-ubuntu.sh
+#   sudo bash deploy-ubuntu.sh          # 自动 git pull + 重新构建
+#   sudo bash deploy-ubuntu.sh "" 新SMTP码  # 只更新 SMTP
+#
+# 配置保存在 /opt/modo/.deploy.conf（不会进 git）
 # ============================================================
 
 set -euo pipefail
 
-DOMAIN="${1:-}"
-SMTP_CODE="${2:-}"
-WECHAT_APPSECRET="${3:-}"
-WECHAT_APPID="wxe5928be156a32cb7"
 APP_DIR="/opt/modo"
+CONF_FILE="$APP_DIR/.deploy.conf"
 APP_USER="${SUDO_USER:-$(whoami)}"
 NODE_MAJOR=20
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
@@ -22,6 +26,13 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
+
+# CLI 参数（可选，覆盖已保存配置）
+CLI_DOMAIN="${1:-}"
+CLI_SMTP_CODE="${2:-}"
+CLI_WECHAT_SECRET="${3:-}"
+
+WECHAT_APPID="wxe5928be156a32cb7"
 
 echo "========================================="
 echo "  Modo 一键部署 — Ubuntu"
@@ -33,13 +44,11 @@ echo ""
 # ----------------------------------------------------------
 echo "[0/9] 预检查..."
 
-# 必须 root 运行
 if [[ "$(id -u)" -ne 0 ]]; then
   echo -e "${RED}错误: 请使用 sudo 运行此脚本${NC}"
   exit 1
 fi
 
-# 检查可用磁盘空间 (>500MB)
 AVAIL=$(df -BM --output=avail /opt 2>/dev/null | tail -1 | tr -d ' M' || df -BM --output=avail / | tail -1 | tr -d ' M')
 if [[ "$AVAIL" -lt 500 ]]; then
   echo -e "${YELLOW}警告: 磁盘可用空间不足 500MB (当前: ${AVAIL}MB)${NC}"
@@ -61,7 +70,6 @@ fi
 echo ""
 echo "[1/9] 安装系统依赖..."
 
-# 只在首次运行时更新 apt 缓存
 if [[ ! -f /var/cache/apt/pkgcache.bin ]] || [[ "$(find /var/cache/apt/pkgcache.bin -mmin +60 2>/dev/null)" ]]; then
   apt-get update -qq
 fi
@@ -70,7 +78,6 @@ apt-get install -y -qq \
   curl git nginx python3 make g++ build-essential \
   ca-certificates gnupg >/dev/null
 
-# Node.js (NodeSource)
 if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | tr -d 'v')" -lt 18 ]]; then
   echo "  安装 Node.js ${NODE_MAJOR}..."
   curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash - >/dev/null 2>&1
@@ -78,14 +85,12 @@ if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | tr -d 'v')" -l
 fi
 echo "  Node.js: $(node -v)"
 
-# pnpm
 if ! command -v pnpm &>/dev/null; then
   echo "  安装 pnpm..."
   npm install -g pnpm >/dev/null
 fi
 echo "  pnpm: $(pnpm -v)"
 
-# pm2
 if ! command -v pm2 &>/dev/null; then
   echo "  安装 pm2..."
   npm install -g pm2 >/dev/null
@@ -101,7 +106,6 @@ echo "[2/9] 部署代码到 ${APP_DIR}..."
 cd "$APP_DIR" 2>/dev/null || true
 
 if [[ -d "$APP_DIR/.git" ]]; then
-  # 已存在仓库：备份数据库，然后拉取最新代码
   echo "  备份数据库..."
   if [[ -f "$APP_DIR/modo-server/data/modo.sqlite" ]]; then
     mkdir -p "$APP_DIR/modo-server/data/backups"
@@ -123,7 +127,6 @@ if [[ -d "$APP_DIR/.git" ]]; then
     echo "  已是最新版本，跳过代码更新 ✓"
   else
     echo "  拉取最新代码..."
-    # 保存本地修改（如有），保留 .env 等意外修改
     git stash --include-untracked 2>/dev/null || true
     git reset --hard origin/master 2>/dev/null || {
       echo -e "${RED}  错误: 代码拉取失败，尝试回滚...${NC}"
@@ -133,7 +136,6 @@ if [[ -d "$APP_DIR/.git" ]]; then
     echo "  代码已更新到最新版本 ✓"
   fi
 else
-  # 首次部署：克隆仓库
   echo "  克隆仓库..."
   rm -rf "$APP_DIR"
   git clone "$REPO_URL" "$APP_DIR" 2>/dev/null || {
@@ -145,7 +147,6 @@ else
   echo "  仓库克隆完成 ✓"
 fi
 
-# 记录当前 commit 用于回滚提示
 CURRENT_COMMIT=$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
 PREV_COMMIT=$(git -C "$APP_DIR" rev-parse --short HEAD~1 2>/dev/null || echo "")
 
@@ -173,35 +174,71 @@ echo "  小程序依赖 ✓"
 echo ""
 echo "[4/9] 构建项目..."
 
-# 构建前端
 cd "$APP_DIR/modo-frontend"
 pnpm build
 echo "  前端构建 ✓"
 
-# 复制前端产物到后端 public
 rm -rf "$APP_DIR/modo-server/public"
 cp -r "$APP_DIR/modo-frontend/dist" "$APP_DIR/modo-server/public"
 echo "  前端产物复制 ✓"
 
-# 构建后端
 cd "$APP_DIR/modo-server"
 pnpm build
 echo "  后端构建 ✓"
 
-# 构建小程序
 cd "$APP_DIR/modo-miniprogram"
 pnpm build:weapp
 echo "  小程序构建 ✓ (产物在 modo-miniprogram/dist/)"
 
 # ----------------------------------------------------------
-# 5. 配置环境变量
+# 5. 配置环境变量（支持已保存配置复用）
 # ----------------------------------------------------------
 echo ""
 echo "[5/9] 配置环境变量..."
 
 cd "$APP_DIR/modo-server"
 
-# 保留已有的 JWT_SECRET（避免用户 token 全部失效）
+# --- 加载已保存的部署配置 ---
+if [[ -f "$CONF_FILE" ]]; then
+  # shellcheck source=/dev/null
+  source "$CONF_FILE"
+  echo "  已加载部署配置 ($CONF_FILE)"
+fi
+
+# --- 解析参数优先级: CLI > 已保存 > 交互询问 ---
+
+# 域名
+if [[ -n "$CLI_DOMAIN" ]]; then
+  DOMAIN="$CLI_DOMAIN"
+  echo "  域名: $DOMAIN (来自参数)"
+elif [[ -n "${DOMAIN:-}" ]]; then
+  echo "  域名: $DOMAIN (来自已保存配置)"
+else
+  read -rp "  请输入域名（没有则留空直接回车）: " DOMAIN
+fi
+
+# SMTP 授权码
+if [[ -n "$CLI_SMTP_CODE" ]]; then
+  SMTP_CODE="$CLI_SMTP_CODE"
+  echo "  SMTP 授权码: 来自参数"
+elif [[ -n "${SMTP_CODE:-}" ]]; then
+  echo "  SMTP 授权码: 来自已保存配置"
+  SMTP_CODE=""
+else
+  SMTP_CODE=""
+fi
+
+# 微信 AppSecret
+if [[ -n "$CLI_WECHAT_SECRET" ]]; then
+  WECHAT_APPSECRET="$CLI_WECHAT_SECRET"
+  echo "  微信 AppSecret: 来自参数"
+elif [[ -n "${WECHAT_APPSECRET:-}" ]]; then
+  echo "  微信 AppSecret: 来自已保存配置"
+else
+  WECHAT_APPSECRET=""
+fi
+
+# --- JWT_SECRET: 始终保留已有的 ---
 if [[ -f .env.production ]]; then
   EXISTING_JWT=$(grep "^JWT_SECRET=" .env.production 2>/dev/null | cut -d'=' -f2- || true)
 fi
@@ -217,12 +254,11 @@ else
   echo "  生成新的 JWT_SECRET ✓"
 fi
 
-# SMTP 固定配置（163 邮箱）
+# --- SMTP 密码处理 ---
 SMTP_HOST="smtp.163.com"
 SMTP_USER="moyanghualing@163.com"
 SMTP_FROM="Modo <moyanghualing@163.com>"
 
-# 保留已有的加密 SMTP 密码（除非传入了新的授权码）
 if [[ -n "$SMTP_CODE" ]]; then
   echo "  正在加密 SMTP 授权码..."
   SMTP_PASS=$(node -e "
@@ -251,23 +287,18 @@ else
   echo -e "${YELLOW}  未配置 SMTP，邮件功能不可用${NC}"
 fi
 
-# 微信小程序配置
-if [[ -n "$WECHAT_APPSECRET" ]]; then
-  echo "  微信 AppSecret 已配置 ✓"
-elif [[ -f .env.production ]]; then
+# --- 微信密码处理 ---
+if [[ -z "$WECHAT_APPSECRET" ]] && [[ -f .env.production ]]; then
   EXISTING_WX=$(grep "^WECHAT_APPSECRET=" .env.production 2>/dev/null | cut -d'=' -f2- || true)
   if [[ -n "${EXISTING_WX:-}" ]]; then
     WECHAT_APPSECRET="$EXISTING_WX"
     echo "  复用已有微信 AppSecret ✓"
   else
-    WECHAT_APPSECRET=""
     echo -e "${YELLOW}  未配置微信 AppSecret，小程序登录不可用${NC}"
   fi
-else
-  WECHAT_APPSECRET=""
-  echo -e "${YELLOW}  未配置微信 AppSecret，小程序登录不可用${NC}"
 fi
 
+# --- 写入 .env.production ---
 cat > .env.production <<EOF
 PORT=3000
 JWT_SECRET=${JWT_SECRET}
@@ -283,13 +314,19 @@ WECHAT_APPID=${WECHAT_APPID}
 WECHAT_APPSECRET=${WECHAT_APPSECRET}
 EOF
 
-# 同步 .env（PM2 直接使用）
 cp .env.production .env
-
 echo "  .env.production 已更新 ✓"
-
-# 确保数据目录存在
 mkdir -p data logs
+
+# --- 保存部署配置供下次复用 ---
+# 注意: 只保存非敏感的域名配置，敏感信息从 .env.production 中读取
+cat > "$CONF_FILE" <<EOF
+# Modo 部署配置 — 由 deploy-ubuntu.sh 自动生成
+# 修改此文件可覆盖下次部署的默认值
+DOMAIN="${DOMAIN:-}"
+EOF
+
+echo "  部署配置已保存 ✓"
 
 # ----------------------------------------------------------
 # 6. PM2 启动
@@ -297,26 +334,21 @@ mkdir -p data logs
 echo ""
 echo "[6/9] 启动 PM2..."
 
-# 判断是否首次启动
 if pm2 list 2>/dev/null | grep -q "modo"; then
-  # 已运行：零停机 reload
   echo "  重新加载服务（零停机）..."
   pm2 reload ecosystem.config.cjs --env production --update-env
   echo "  服务已重载 ✓"
 else
-  # 首次启动
   pm2 start ecosystem.config.cjs --env production
   echo "  服务已启动 ✓"
 fi
 
 pm2 save
 
-# 设置开机自启（只执行一次）
 if [[ ! -f /etc/systemd/system/pm2-${APP_USER}.service ]]; then
   pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER" 2>/dev/null || true
 fi
 
-# 安装并配置 pm2-logrotate
 if ! pm2 list 2>/dev/null | grep -q "pm2-logrotate"; then
   pm2 install pm2-logrotate
 fi
@@ -359,7 +391,6 @@ server {
 }
 EOF
 
-# 启用站点（幂等操作）
 ln -sf "$NGINX_CONF" /etc/nginx/sites-enabled/modo
 rm -f /etc/nginx/sites-enabled/default
 
@@ -373,7 +404,6 @@ echo ""
 echo "[8/9] 防火墙配置..."
 
 if command -v ufw &>/dev/null; then
-  # ufw 在重复执行时不会重复添加规则
   ufw --force enable 2>/dev/null || true
   ufw allow 22/tcp 2>/dev/null || true
   ufw allow 80/tcp 2>/dev/null || true
@@ -381,8 +411,7 @@ if command -v ufw &>/dev/null; then
   echo "  UFW 防火墙已配置 ✓"
 fi
 
-# HTTPS（仅在提供了域名时）
-if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then
+if [[ -n "${DOMAIN:-}" && "$DOMAIN" != "_" ]]; then
   echo ""
   echo "检测到域名: $DOMAIN"
 
@@ -391,7 +420,6 @@ if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then
     apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
   fi
 
-  # 检查是否已有证书
   if [[ -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
     echo "  HTTPS 证书已存在，跳过申请"
   else
@@ -416,7 +444,6 @@ if [[ -n "$PREV_COMMIT" ]]; then
 fi
 echo ""
 
-# 验证
 sleep 2
 HEALTH=$(curl -s http://localhost:3000/api/health 2>/dev/null || echo "failed")
 if [[ "$HEALTH" == *"ok"* ]]; then
@@ -427,7 +454,7 @@ fi
 
 echo ""
 echo "  本地访问: http://localhost:3000"
-if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then
+if [[ -n "${DOMAIN:-}" && "$DOMAIN" != "_" ]]; then
   echo "  域名访问: https://$DOMAIN"
 fi
 echo ""
@@ -440,7 +467,8 @@ echo ""
 echo "  微信小程序:"
 echo "    构建产物: $APP_DIR/modo-miniprogram/dist/"
 echo "    上传方式: 用微信开发者工具打开 dist/ 目录 → 上传 → 提交审核"
-if [[ -z "$WECHAT_APPSECRET" ]]; then
-  echo -e "  ${YELLOW}提示: 未配置微信 AppSecret，下次部署请传入第三个参数${NC}"
+if [[ -z "${WECHAT_APPSECRET:-}" ]]; then
+  echo -e "  ${YELLOW}提示: 未配置微信 AppSecret${NC}"
+  echo "    配置方式: sudo bash $0 '' '' 你的AppSecret"
 fi
 echo ""
