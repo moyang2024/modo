@@ -48,6 +48,7 @@
 | `modo-miniprogram/src/components/AddTodoSheet/index.tsx` | Create | Bottom sheet for adding todos |
 | `modo-miniprogram/src/pages/login/index.tsx` | Create | WeChat login page |
 | `modo-miniprogram/src/pages/index/index.tsx` | Create | Today view (home tab) |
+| `modo-miniprogram/tsconfig.json` | Create | TypeScript config |
 | `modo-miniprogram/src/pages/calendar/index.tsx` | Create | Calendar view (second tab) |
 
 ---
@@ -265,7 +266,82 @@ Add after the wechat-login handler, before export default router. The handler:
 
 Error cases: 400 (missing fields), 401 (wrong email/password), 409 (target already bound).
 
-Reference the spec at `docs/superpowers/specs/2026-05-22-wechat-miniprogram-design.md` for the full code.
+Full implementation code:
+
+```typescript
+interface BindEmailBody {
+  email: string;
+  password: string;
+}
+
+router.post("/bind-email", authMiddleware, (req: Request<object, object, BindEmailBody> & { userId: string }, res: Response) => {
+  const { email, password } = req.body;
+  const userId = req.userId;
+
+  if (!email || !password) {
+    res.status(400).json({ error: "请填写邮箱和密码" });
+    return;
+  }
+
+  const result = transaction<{ success: boolean; error?: string; status?: number; token?: string; user?: unknown }>(() => {
+    const currentUser = get<{ id: string; openid: string | null; email: string | null }>(
+      "SELECT id, openid, email FROM users WHERE id = ?", [userId]
+    );
+    if (!currentUser) {
+      return { success: false, error: "用户不存在", status: 404 };
+    }
+
+    // Already bound - idempotent, return current token
+    if (currentUser.email) {
+      const token = jwt.sign({ userId: currentUser.id } satisfies AuthPayload, secret, { expiresIn: "7d" });
+      const user = get("SELECT id, name, email, avatar FROM users WHERE id = ?", [currentUser.id]);
+      return { success: true, token, user };
+    }
+
+    const targetUser = get<{ id: string; password_hash: string; openid: string | null }>(
+      "SELECT id, password_hash, openid FROM users WHERE email = ?", [email]
+    );
+    if (!targetUser) {
+      return { success: false, error: "邮箱或密码错误", status: 401 };
+    }
+
+    if (!bcrypt.compareSync(password, targetUser.password_hash)) {
+      return { success: false, error: "邮箱或密码错误", status: 401 };
+    }
+
+    if (targetUser.openid) {
+      return { success: false, error: "该账号已绑定其他微信", status: 409 };
+    }
+
+    // Migrate todos from WeChat user to Web user
+    run("UPDATE todos SET user_id = ? WHERE user_id = ?", [targetUser.id, userId]);
+    // Migrate settings (delete Web user settings first to avoid PK conflict)
+    run("DELETE FROM user_settings WHERE user_id = ?", [targetUser.id]);
+    run("UPDATE user_settings SET user_id = ? WHERE user_id = ?", [targetUser.id, userId]);
+
+    // Bind openid to Web user
+    run("UPDATE users SET openid = ? WHERE id = ?", [currentUser.openid, targetUser.id]);
+
+    // Delete WeChat-only user
+    run("DELETE FROM users WHERE id = ?", [userId]);
+
+    const token = jwt.sign({ userId: targetUser.id } satisfies AuthPayload, secret, { expiresIn: "7d" });
+    const user = get("SELECT id, name, email, avatar FROM users WHERE id = ?", [targetUser.id]);
+
+    return { success: true, token, user };
+  });
+
+  if (!result.success) {
+    res.status(result.status!).json({ error: result.error });
+    return;
+  }
+
+  logger.info("WeChat user bound to email: %s", email);
+  res.json({ token: result.token, user: result.user });
+});
+```
+
+Note: `authMiddleware` is applied directly in the route handler (second argument). No need to add it separately in `index.ts` - the rate limiter registered there applies to all requests, and the middleware runs within the route.
 
 - [ ] **Step 3: Register bind-email rate limiter in index.ts**
 
@@ -397,7 +473,9 @@ Entry point that checks auth on launch via Taro.useLaunch. If no token in storag
 
 - [ ] **Step 4: Create placeholder tab icons**
 
-Create 4 simple 81x81 PNG icons in src/assets/: tab-todo.png, tab-todo-active.png, tab-calendar.png, tab-calendar-active.png. Use solid orange circles for active, gray for inactive.
+Create 4 simple 81x81 PNG icons in src/assets/: tab-todo.png, tab-todo-active.png, tab-calendar.png, tab-calendar-active.png. Use a simple approach: create minimal solid-color circle PNGs via an online tool or use single-pixel base64 placeholders initially. These can be replaced with proper icons later.
+
+**Note:** Do not launch the app in DevTools between Task 5 and Task 10. The auth redirect in app.ts will try to navigate to the login page which doesn't exist yet.
 
 - [ ] **Step 5: Verify build**
 
@@ -486,7 +564,7 @@ Props: todo (TodoResponse), onToggle(id), onDelete(id), onUpdate(id, text). Rend
 
 - [ ] **Step 4: Create AddTodoSheet**
 
-Props: visible, onClose, onSubmit(text, priority, date). Bottom sheet with: textarea input, 3 priority toggle buttons, submit button. Date defaults to today. Animate in/out with transform translateY.
+Props: visible, onClose, onSubmit(text, priority, date). Bottom sheet with: textarea input, 3 priority toggle buttons (悠闲/常规/紧急, default 常规), submit button. Date is fixed to today (no date picker in MVP - users can only add todos for today). Animate in/out with transform translateY.
 
 - [ ] **Step 5: Commit**
 
@@ -561,7 +639,19 @@ navigationBarTitleText: today date string
 
 - [ ] **Step 2: Create today view**
 
-Port from Web TodayView.tsx. Use Taro.useDidShow to fetch api.getTodos({ date: todayKey() }) on every page show. Compute stats (remaining/done/urgent). Show 3 StatCards + TodoItem list in GlassCard. Floating + button opens AddTodoSheet. Implement optimistic updates for toggle/delete/edit/add. Cache data to storage after server confirms. Empty state with orange emoji + message.
+Port from Web `modo-frontend/src/app/components/TodayView.tsx` and `modo-frontend/src/app/components/TodoList.tsx`. Use Taro.useDidShow to fetch api.getTodos({ date: todayKey() }) on every page show. On Taro.useDidHide, cancel any pending requests (store AbortController refs). On first load, try reading from Taro.getStorageSync("modo_todos") for instant display, then overwrite with server data.
+
+Compute stats (remaining/done/urgent). Show 3 StatCards + TodoItem list in GlassCard. Floating + button opens AddTodoSheet.
+
+Optimistic update patterns (match Web version):
+- Toggle: set done in local state immediately, call api.updateTodo(id, { done }), rollback on error + toast
+- Create: prepend to local list with temp id ("temp-" + Date.now()), call api.createTodo(...), replace temp id with real id from response
+- Delete: remove from local list, call api.deleteTodo(id), restore on error + toast
+- Edit: update local text, call api.updateTodo(id, { text }), restore original text on error + toast
+
+Cache: write to Taro.setStorageSync("modo_todos", data) only after server confirms. Never cache optimistic intermediate state.
+
+Empty state with orange emoji + message.
 
 - [ ] **Step 3: Style today view**
 
