@@ -7,6 +7,9 @@ interface TodoItemProps {
   text: string;
   done: boolean;
   priority: "low" | "mid" | "high";
+  checking?: boolean;
+  entering?: boolean;
+  removing?: boolean;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
   onUpdate: (id: string, text: string) => void;
@@ -18,7 +21,7 @@ const PRIORITY_COLORS: Record<string, string> = {
   high: "#f87171",
 };
 
-const TodoItem: FC<TodoItemProps> = ({ id, text, done, priority, onToggle, onDelete, onUpdate }) => {
+const TodoItem: FC<TodoItemProps> = ({ id, text, done, priority, checking, entering, removing, onToggle, onDelete, onUpdate }) => {
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(text);
   const [swipeX, setSwipeX] = useState(0);
@@ -51,7 +54,7 @@ const TodoItem: FC<TodoItemProps> = ({ id, text, done, priority, onToggle, onDel
   }, [id, editText, onUpdate]);
 
   return (
-    <View className="todo-item-wrapper">
+    <View className={`todo-item-wrapper ${entering ? "todo-item-wrapper--entering" : ""} ${removing ? "todo-item-wrapper--removing" : ""}`}>
       <View
         className={`todo-item ${done ? "todo-item--done" : ""}`}
         style={{ transform: `translateX(${swipeX}px)` }}
@@ -60,7 +63,8 @@ const TodoItem: FC<TodoItemProps> = ({ id, text, done, priority, onToggle, onDel
         onTouchEnd={handleTouchEnd}
       >
         <View
-          className={`todo-item__check ${done ? "todo-item__check--checked" : ""}`}
+          className={`todo-item__check ${done ? "todo-item__check--checked" : ""} ${checking ? "todo-item__check--checking" : ""}`}
+          hoverClass="btn-hover"
           onClick={() => onToggle(id)}
         >
           {done && <Text className="todo-item__check-mark">✓</Text>}
@@ -91,7 +95,7 @@ const TodoItem: FC<TodoItemProps> = ({ id, text, done, priority, onToggle, onDel
       </View>
 
       {swipeX < -50 && (
-        <View className="todo-item__delete" onClick={() => onDelete(id)}>
+        <View className="todo-item__delete" hoverClass="btn-hover" onClick={() => onDelete(id)}>
           <Text className="todo-item__delete-text">删除</Text>
         </View>
       )}

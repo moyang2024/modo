@@ -1,8 +1,22 @@
+@import "../../styles/keyframes";
+
 .todo-item-wrapper {
   position: relative;
   margin-bottom: 16px;
   overflow: hidden;
   border-radius: 32px;
+  max-height: 120px;
+  transition: max-height 0.25s ease, margin-bottom 0.25s ease, opacity 0.25s ease;
+
+  &--removing {
+    max-height: 0;
+    margin-bottom: 0;
+    opacity: 0;
+  }
+
+  &--entering {
+    animation: slideInLeft 0.3s both;
+  }
 }
 
 .todo-item {
@@ -12,7 +26,7 @@
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid rgba(255, 140, 66, 0.12);
   border-radius: 32px;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.3s, background 0.3s;
 
   &--done {
     opacity: 0.5;
@@ -30,10 +44,16 @@
     justify-content: center;
     flex-shrink: 0;
     margin-right: 20px;
+    transition: background 0.25s, border-color 0.25s, transform 0.15s;
 
     &--checked {
       background: linear-gradient(135deg, #fb923c, #fbbf24);
       border-color: transparent;
+      transform: scale(1.05);
+    }
+
+    &--checking {
+      animation: checkBounce 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
   }
 
@@ -41,6 +61,7 @@
     color: #fff;
     font-size: 28px;
     font-weight: 700;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   &__priority {
@@ -56,6 +77,7 @@
     font-size: 28px;
     color: #44403c;
     word-break: break-all;
+    transition: color 0.3s;
 
     &--done {
       text-decoration: line-through;
@@ -83,6 +105,7 @@
     justify-content: center;
     background: #f43f5e;
     border-radius: 0 32px 32px 0;
+    transition: opacity 0.15s, transform 0.15s;
   }
 
   &__delete-text {
