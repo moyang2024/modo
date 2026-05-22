@@ -27,11 +27,15 @@ Thumbs.db
 .playwright-mcp/
 
 # Claude
+.agents/
 .claude/
 .superpowers/
 
 # Worktrees
 .worktrees/
+
+# SWC cache
+.swc/
 
 # Logs
 *.log
