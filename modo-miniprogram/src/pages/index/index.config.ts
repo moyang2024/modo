@@ -1,3 +1,3 @@
 export default definePageConfig({
-  navigationBarTitleText: "橘子待办"
+  navigationBarTitleText: "今日",
 });
