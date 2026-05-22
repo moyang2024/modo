@@ -1,0 +1,42 @@
+.stat-card {
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  &__icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+
+    &--remaining { background: linear-gradient(135deg, #fb923c, #fbbf24); }
+    &--done { background: linear-gradient(135deg, #34d399, #2dd4bf); }
+    &--urgent { background: linear-gradient(135deg, #fb7185, #f97316); }
+  }
+
+  &__icon-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+
+  &__label {
+    font-size: 22px;
+    color: #78716c;
+  }
+
+  &__value {
+    font-size: 48px;
+    font-weight: 700;
+    background: linear-gradient(to right, #ea580c, #f59e0b);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-top: 4px;
+  }
+}

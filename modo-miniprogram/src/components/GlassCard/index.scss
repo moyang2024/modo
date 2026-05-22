@@ -1,0 +1,10 @@
+.glass-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 48px;
+  border: 1px solid rgba(255, 140, 66, 0.15);
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 40px -15px rgba(251, 146, 60, 0.2);
+  padding: 48px;
+}
