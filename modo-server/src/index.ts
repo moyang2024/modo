@@ -60,6 +60,15 @@ const wechatLoginLimiter = rateLimit({
 });
 app.use("/api/auth/wechat-login", wechatLoginLimiter);
 
+const bindEmailLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "操作过于频繁，请稍后再试" },
+});
+app.use("/api/auth/bind-email", bindEmailLimiter);
+
 app.use("/api/auth", authRoutes);
 app.use("/api/todos", todoRoutes);
 app.use("/api/changelogs", changelogRoutes);

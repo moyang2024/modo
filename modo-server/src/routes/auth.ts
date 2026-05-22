@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { run, get, transaction } from "../config/database.js";
 import { sendVerificationCode, isMailerConfigured } from "../config/mailer.js";
 import { logger } from "../config/logger.js";
+import { authMiddleware } from "../middleware/auth.js";
 import type { AuthPayload } from "../types/index.js";
 
 const router = Router();
@@ -300,6 +301,79 @@ router.post("/wechat-login", async (req: Request<object, object, WechatLoginBody
     token,
     user: { id: user.id, name: user.name, email: user.email, avatar: user.avatar },
   });
+});
+
+// --- Bind Email (link WeChat user to Web account) ---
+
+interface BindEmailBody {
+  email: string;
+  password: string;
+}
+
+router.post("/bind-email", authMiddleware, (req: Request<object, object, BindEmailBody>, res: Response) => {
+  const { email, password } = req.body;
+  const userId = (req as Request & { userId: string }).userId;
+
+  if (!email || !password) {
+    res.status(400).json({ error: "请填写邮箱和密码" });
+    return;
+  }
+
+  const result = transaction<{ success: boolean; error?: string; status?: number; token?: string; user?: unknown }>(() => {
+    const currentUser = get<{ id: string; openid: string | null; email: string | null }>(
+      "SELECT id, openid, email FROM users WHERE id = ?", [userId]
+    );
+    if (!currentUser) {
+      return { success: false, error: "用户不存在", status: 404 };
+    }
+
+    // Already bound - idempotent, return current token
+    if (currentUser.email) {
+      const token = jwt.sign({ userId: currentUser.id } satisfies AuthPayload, secret, { expiresIn: "7d" });
+      const user = get("SELECT id, name, email, avatar FROM users WHERE id = ?", [currentUser.id]);
+      return { success: true, token, user };
+    }
+
+    const targetUser = get<{ id: string; password_hash: string; openid: string | null }>(
+      "SELECT id, password_hash, openid FROM users WHERE email = ?", [email]
+    );
+    if (!targetUser) {
+      return { success: false, error: "邮箱或密码错误", status: 401 };
+    }
+
+    if (!bcrypt.compareSync(password, targetUser.password_hash)) {
+      return { success: false, error: "邮箱或密码错误", status: 401 };
+    }
+
+    if (targetUser.openid) {
+      return { success: false, error: "该账号已绑定其他微信", status: 409 };
+    }
+
+    // Migrate todos from WeChat user to Web user
+    run("UPDATE todos SET user_id = ? WHERE user_id = ?", [targetUser.id, userId]);
+    // Migrate settings (delete Web user settings first to avoid PK conflict)
+    run("DELETE FROM user_settings WHERE user_id = ?", [targetUser.id]);
+    run("UPDATE user_settings SET user_id = ? WHERE user_id = ?", [targetUser.id, userId]);
+
+    // Bind openid to Web user
+    run("UPDATE users SET openid = ? WHERE id = ?", [currentUser.openid, targetUser.id]);
+
+    // Delete WeChat-only user
+    run("DELETE FROM users WHERE id = ?", [userId]);
+
+    const token = jwt.sign({ userId: targetUser.id } satisfies AuthPayload, secret, { expiresIn: "7d" });
+    const user = get("SELECT id, name, email, avatar FROM users WHERE id = ?", [targetUser.id]);
+
+    return { success: true, token, user };
+  });
+
+  if (!result.success) {
+    res.status(result.status!).json({ error: result.error });
+    return;
+  }
+
+  logger.info("WeChat user bound to email: %s", email);
+  res.json({ token: result.token, user: result.user });
 });
 
 export default router;
