@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================
 # Modo 一键部署脚本 — Ubuntu 20.04 / 22.04 / 24.04
-# 用法: sudo bash deploy-ubuntu.sh [域名] [SMTP授权码]
-# 示例: sudo bash deploy-ubuntu.sh todo.example.com YOUR_SMTP_CODE
+# 用法: sudo bash deploy-ubuntu.sh [域名] [SMTP授权码] [微信AppSecret]
+# 示例: sudo bash deploy-ubuntu.sh todo.example.com YOUR_SMTP_CODE YOUR_WECHAT_APPSECRET
 #
 # 可重复执行 — 首次自动克隆，后续自动拉取最新代码
 # ============================================================
@@ -11,6 +11,8 @@ set -euo pipefail
 
 DOMAIN="${1:-}"
 SMTP_CODE="${2:-}"
+WECHAT_APPSECRET="${3:-}"
+WECHAT_APPID="wxe5928be156a32cb7"
 APP_DIR="/opt/modo"
 APP_USER="${SUDO_USER:-$(whoami)}"
 NODE_MAJOR=20
@@ -29,7 +31,7 @@ echo ""
 # ----------------------------------------------------------
 # 0. 预检查
 # ----------------------------------------------------------
-echo "[0/8] 预检查..."
+echo "[0/9] 预检查..."
 
 # 必须 root 运行
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -57,7 +59,7 @@ fi
 # 1. 系统依赖
 # ----------------------------------------------------------
 echo ""
-echo "[1/8] 安装系统依赖..."
+echo "[1/9] 安装系统依赖..."
 
 # 只在首次运行时更新 apt 缓存
 if [[ ! -f /var/cache/apt/pkgcache.bin ]] || [[ "$(find /var/cache/apt/pkgcache.bin -mmin +60 2>/dev/null)" ]]; then
@@ -94,7 +96,7 @@ echo "  pm2: $(pm2 -v)"
 # 2. 部署代码
 # ----------------------------------------------------------
 echo ""
-echo "[2/8] 部署代码到 ${APP_DIR}..."
+echo "[2/9] 部署代码到 ${APP_DIR}..."
 
 cd "$APP_DIR" 2>/dev/null || true
 
@@ -151,7 +153,7 @@ PREV_COMMIT=$(git -C "$APP_DIR" rev-parse --short HEAD~1 2>/dev/null || echo "")
 # 3. 安装依赖
 # ----------------------------------------------------------
 echo ""
-echo "[3/8] 安装依赖..."
+echo "[3/9] 安装依赖..."
 
 cd "$APP_DIR/modo-server"
 pnpm install --frozen-lockfile 2>/dev/null || pnpm install
@@ -161,11 +163,15 @@ cd "$APP_DIR/modo-frontend"
 pnpm install --frozen-lockfile 2>/dev/null || pnpm install
 echo "  前端依赖 ✓"
 
+cd "$APP_DIR/modo-miniprogram"
+pnpm install --frozen-lockfile 2>/dev/null || pnpm install
+echo "  小程序依赖 ✓"
+
 # ----------------------------------------------------------
 # 4. 构建
 # ----------------------------------------------------------
 echo ""
-echo "[4/8] 构建项目..."
+echo "[4/9] 构建项目..."
 
 # 构建前端
 cd "$APP_DIR/modo-frontend"
@@ -182,11 +188,16 @@ cd "$APP_DIR/modo-server"
 pnpm build
 echo "  后端构建 ✓"
 
+# 构建小程序
+cd "$APP_DIR/modo-miniprogram"
+pnpm build:weapp
+echo "  小程序构建 ✓ (产物在 modo-miniprogram/dist/)"
+
 # ----------------------------------------------------------
 # 5. 配置环境变量
 # ----------------------------------------------------------
 echo ""
-echo "[5/8] 配置环境变量..."
+echo "[5/9] 配置环境变量..."
 
 cd "$APP_DIR/modo-server"
 
@@ -240,6 +251,23 @@ else
   echo -e "${YELLOW}  未配置 SMTP，邮件功能不可用${NC}"
 fi
 
+# 微信小程序配置
+if [[ -n "$WECHAT_APPSECRET" ]]; then
+  echo "  微信 AppSecret 已配置 ✓"
+elif [[ -f .env.production ]]; then
+  EXISTING_WX=$(grep "^WECHAT_APPSECRET=" .env.production 2>/dev/null | cut -d'=' -f2- || true)
+  if [[ -n "${EXISTING_WX:-}" ]]; then
+    WECHAT_APPSECRET="$EXISTING_WX"
+    echo "  复用已有微信 AppSecret ✓"
+  else
+    WECHAT_APPSECRET=""
+    echo -e "${YELLOW}  未配置微信 AppSecret，小程序登录不可用${NC}"
+  fi
+else
+  WECHAT_APPSECRET=""
+  echo -e "${YELLOW}  未配置微信 AppSecret，小程序登录不可用${NC}"
+fi
+
 cat > .env.production <<EOF
 PORT=3000
 JWT_SECRET=${JWT_SECRET}
@@ -251,6 +279,8 @@ SMTP_SECURE=true
 SMTP_USER=${SMTP_USER}
 SMTP_PASS=${SMTP_PASS}
 SMTP_FROM=${SMTP_FROM}
+WECHAT_APPID=${WECHAT_APPID}
+WECHAT_APPSECRET=${WECHAT_APPSECRET}
 EOF
 
 # 同步 .env（PM2 直接使用）
@@ -265,7 +295,7 @@ mkdir -p data logs
 # 6. PM2 启动
 # ----------------------------------------------------------
 echo ""
-echo "[6/8] 启动 PM2..."
+echo "[6/9] 启动 PM2..."
 
 # 判断是否首次启动
 if pm2 list 2>/dev/null | grep -q "modo"; then
@@ -300,7 +330,7 @@ echo "  日志轮转已配置（保留15天） ✓"
 # 7. Nginx 配置
 # ----------------------------------------------------------
 echo ""
-echo "[7/8] 配置 Nginx..."
+echo "[7/9] 配置 Nginx..."
 
 NGINX_CONF="/etc/nginx/sites-available/modo"
 
@@ -340,7 +370,7 @@ echo "  Nginx 配置完成 ✓"
 # 8. 防火墙 + HTTPS
 # ----------------------------------------------------------
 echo ""
-echo "[8/8] 防火墙配置..."
+echo "[8/9] 防火墙配置..."
 
 if command -v ufw &>/dev/null; then
   # ufw 在重复执行时不会重复添加规则
@@ -406,4 +436,11 @@ echo "    查看状态:  pm2 status"
 echo "    查看日志:  pm2 logs modo"
 echo "    重启服务:  pm2 restart modo"
 echo "    数据库备份: cp $APP_DIR/modo-server/data/modo.sqlite ~/modo-backup-\$(date +%Y%m%d).sqlite"
+echo ""
+echo "  微信小程序:"
+echo "    构建产物: $APP_DIR/modo-miniprogram/dist/"
+echo "    上传方式: 用微信开发者工具打开 dist/ 目录 → 上传 → 提交审核"
+if [[ -z "$WECHAT_APPSECRET" ]]; then
+  echo -e "  ${YELLOW}提示: 未配置微信 AppSecret，下次部署请传入第三个参数${NC}"
+fi
 echo ""
