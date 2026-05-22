@@ -1,5 +1,5 @@
 import { View, Text } from "@tarojs/components";
-import { FC, useState, useCallback } from "react";
+import { FC, useState, useCallback, useEffect, useRef } from "react";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { api, TodoResponse } from "../../services/api";
 import { formatDate, getGreeting, todayKey } from "../../utils/date";
@@ -13,6 +13,9 @@ import "./index.scss";
 const TodayView: FC = () => {
   const [todos, setTodos] = useState<TodoResponse[]>([]);
   const [showAdd, setShowAdd] = useState(false);
+  const [enteringIds, setEnteringIds] = useState<Set<string>>(new Set());
+  const [removingIds, setRemovingIds] = useState<Set<string>>(new Set());
+  const [checkingId, setCheckingId] = useState<string | null>(null);
 
   const fetchTodos = useCallback(async () => {
     try {
@@ -30,6 +33,13 @@ const TodayView: FC = () => {
 
   useDidShow(() => { fetchTodos(); });
 
+  useEffect(() => {
+    if (checkingId) {
+      const timer = setTimeout(() => setCheckingId(null), 350);
+      return () => clearTimeout(timer);
+    }
+  }, [checkingId]);
+
   const done = todos.filter((t) => t.done).length;
   const urgent = todos.filter((t) => t.priority === "high" && !t.done).length;
   const remaining = todos.length - done;
@@ -37,10 +47,26 @@ const TodayView: FC = () => {
   const user = getUser();
   const greeting = user ? `${getGreeting()}，${user.name}` : getGreeting();
 
+  const [statBounce, setStatBounce] = useState(false);
+  const prevStatsRef = useRef({ done: 0, remaining: 0, urgent: 0 });
+
+  useEffect(() => {
+    const prev = prevStatsRef.current;
+    if (prev.done !== done || prev.remaining !== remaining || prev.urgent !== urgent) {
+      prevStatsRef.current = { done, remaining, urgent };
+      if (prev.done !== 0 || prev.remaining !== 0 || prev.urgent !== 0) {
+        setStatBounce(true);
+        const timer = setTimeout(() => setStatBounce(false), 300);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [done, remaining, urgent]);
+
   const handleToggle = useCallback(async (id: string) => {
     const todo = todos.find((t) => t.id === id);
     if (!todo) return;
     const newDone = !todo.done;
+    setCheckingId(id);
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, done: newDone } : t)));
     try {
       await api.updateTodo(id, { done: newDone });
@@ -51,8 +77,15 @@ const TodayView: FC = () => {
   }, [todos]);
 
   const handleDelete = useCallback(async (id: string) => {
+    setRemovingIds((prev) => new Set(prev).add(id));
+    await new Promise((r) => setTimeout(r, 250));
     const prev = todos;
     setTodos((p) => p.filter((t) => t.id !== id));
+    setRemovingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     try {
       await api.deleteTodo(id);
     } catch {
@@ -76,14 +109,13 @@ const TodayView: FC = () => {
   const handleAdd = useCallback(async (text: string, priority: "low" | "mid" | "high") => {
     const tempId = `temp-${Date.now()}`;
     const newTodo: TodoResponse = {
-      id: tempId,
-      text,
-      done: false,
-      priority,
-      date: todayKey(),
-      reminder_time: null,
+      id: tempId, text, done: false, priority, date: todayKey(), reminder_time: null,
     };
+    setEnteringIds((prev) => new Set(prev).add(tempId));
     setTodos((prev) => [newTodo, ...prev]);
+    setTimeout(() => {
+      setEnteringIds((prev) => { const next = new Set(prev); next.delete(tempId); return next; });
+    }, 300);
     try {
       const created = await api.createTodo({ text, priority, date: todayKey() });
       setTodos((prev) => prev.map((t) => (t.id === tempId ? created : t)));
@@ -101,9 +133,9 @@ const TodayView: FC = () => {
       </View>
 
       <View className="today__stats">
-        <StatCard label="待完成" value={remaining} gradient="remaining" />
-        <StatCard label="已完成" value={done} gradient="done" />
-        <StatCard label="紧急项" value={urgent} gradient="urgent" />
+        <StatCard label="待完成" value={remaining} gradient="remaining" bounce={statBounce} />
+        <StatCard label="已完成" value={done} gradient="done" bounce={statBounce} />
+        <StatCard label="紧急项" value={urgent} gradient="urgent" bounce={statBounce} />
       </View>
 
       <GlassCard>
@@ -128,6 +160,9 @@ const TodayView: FC = () => {
                 text={todo.text}
                 done={todo.done}
                 priority={todo.priority}
+                checking={checkingId === todo.id}
+                entering={enteringIds.has(todo.id)}
+                removing={removingIds.has(todo.id)}
                 onToggle={handleToggle}
                 onDelete={handleDelete}
                 onUpdate={handleUpdate}
@@ -137,7 +172,7 @@ const TodayView: FC = () => {
         )}
       </GlassCard>
 
-      <View className="today__fab" onClick={() => setShowAdd(true)}>
+      <View className="today__fab" hoverClass="btn-hover" onClick={() => setShowAdd(true)}>
         <Text className="today__fab-text">+</Text>
       </View>
 
