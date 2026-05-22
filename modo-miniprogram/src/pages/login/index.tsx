@@ -36,6 +36,7 @@ const Login: FC = () => {
 
         <View
           className={`login__btn ${loading ? "login__btn--loading" : ""}`}
+          hoverClass="login-btn-hover"
           onClick={handleLogin}
         >
           <Text className="login__btn-text">

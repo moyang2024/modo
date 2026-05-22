@@ -172,7 +172,7 @@ const TodayView: FC = () => {
         )}
       </GlassCard>
 
-      <View className="today__fab" hoverClass="btn-hover" onClick={() => setShowAdd(true)}>
+      <View className="today__fab" hoverClass="fab-hover" onClick={() => setShowAdd(true)}>
         <Text className="today__fab-text">+</Text>
       </View>
 
