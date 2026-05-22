@@ -12,11 +12,15 @@
     "build:weapp": "taro build --type weapp",
     "dev:weapp": "npm run build:weapp -- --watch"
   },
-  "browserslist": ["last 3 versions", "Android >= 4.1", "ios >= 8"],
+  "browserslist": [
+    "last 3 versions",
+    "Android >= 4.1",
+    "ios >= 8"
+  ],
   "dependencies": {
     "@tarojs/components": "4.0.9",
-    "@tarojs/plugin-framework-react": "4.0.9",
     "@tarojs/helper": "4.0.9",
+    "@tarojs/plugin-framework-react": "4.0.9",
     "@tarojs/plugin-platform-weapp": "4.0.9",
     "@tarojs/react": "4.0.9",
     "@tarojs/runtime": "4.0.9",
@@ -39,6 +43,7 @@
     "@types/react": "^18.3.0",
     "babel-preset-taro": "4.0.9",
     "sass": "^1.77.0",
+    "sharp": "^0.34.5",
     "typescript": "^5.4.0",
     "webpack": "5.91.0"
   },

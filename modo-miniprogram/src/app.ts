@@ -6,7 +6,7 @@ function App({ children }: PropsWithChildren) {
   Taro.useLaunch(() => {
     const token = Taro.getStorageSync("modo_token");
     if (!token) {
-      Taro.redirectTo({ url: "/pages/login/index" });
+      Taro.reLaunch({ url: "/pages/login/index" });
     }
   });
 

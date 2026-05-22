@@ -72,10 +72,10 @@ const CalendarGrid: FC<CalendarGridProps> = ({ selectedDate, todoCountByDate, on
           <Text className="calendar__title">{viewYear} 年 {viewMonth + 1} 月</Text>
         </View>
         <View className="calendar__nav">
-          <View className="calendar__nav-btn" onClick={goPrev}>
+          <View className="calendar__nav-btn" hoverClass="btn-hover" onClick={goPrev}>
             <Text className="calendar__nav-text">‹</Text>
           </View>
-          <View className="calendar__nav-btn" onClick={goNext}>
+          <View className="calendar__nav-btn" hoverClass="btn-hover" onClick={goNext}>
             <Text className="calendar__nav-text">›</Text>
           </View>
         </View>

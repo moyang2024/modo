@@ -1,11 +1,14 @@
+@import "../../styles/keyframes";
+
 .calendar {
-  padding: 40px;
+  padding: 24px 0;
 
   &__header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 32px;
+    animation: fadeIn 0.4s both;
   }
 
   &__title-area {
@@ -42,16 +45,19 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: opacity 0.15s, transform 0.15s, background 0.15s;
   }
 
   &__nav-text {
     font-size: 36px;
     color: #f97316;
+    line-height: 72px;
   }
 
   &__weekdays {
     display: flex;
     margin-bottom: 16px;
+    animation: fadeIn 0.3s 0.05s both;
   }
 
   &__weekday {
@@ -65,6 +71,7 @@
   &__grid {
     display: flex;
     flex-wrap: wrap;
+    animation: fadeIn 0.4s 0.1s both;
   }
 
   &__cell {
@@ -76,10 +83,14 @@
     justify-content: center;
     border-radius: 24px;
     position: relative;
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    transition: background 0.2s, box-shadow 0.2s, border-color 0.2s;
 
     &--selected {
       background: linear-gradient(135deg, #f97316, #f59e0b);
       box-shadow: 0 8px 24px rgba(249, 115, 22, 0.3);
+      border-color: transparent;
     }
 
     &--other {
@@ -87,13 +98,14 @@
     }
 
     &--today {
-      border: 1px solid #fb923c;
+      border-color: #fb923c;
     }
   }
 
   &__day {
     font-size: 28px;
     color: #44403c;
+    transition: color 0.2s;
 
     &--selected {
       color: #fff;
@@ -101,9 +113,14 @@
   }
 
   &__lunar {
-    font-size: 18px;
+    font-size: 16px;
     color: #a8a29e;
     margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 90%;
+    text-align: center;
   }
 
   &__dot {
@@ -112,6 +129,7 @@
     border-radius: 50%;
     background: #fb923c;
     margin-top: 4px;
+    transition: background 0.2s;
 
     &--selected {
       background: #fff;

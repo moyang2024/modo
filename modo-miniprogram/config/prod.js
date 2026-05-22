@@ -3,7 +3,7 @@ module.exports = {
     NODE_ENV: '"production"'
   },
   defineConstants: {
-    API_BASE: '""'
+    API_BASE: '"http://localhost:3000"'
   },
   mini: {},
   h5: {}

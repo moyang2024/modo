@@ -26,11 +26,12 @@ const AddTodoSheet: FC<AddTodoSheetProps> = ({ visible, onClose, onSubmit }) => 
     onClose();
   }, [text, priority, onSubmit, onClose]);
 
-  if (!visible) return null;
-
   return (
-    <View className="sheet-overlay" onClick={onClose}>
-      <View className="sheet" onClick={(e) => e.stopPropagation()}>
+    <View
+      className={`sheet-overlay ${visible ? "sheet-overlay--visible" : ""}`}
+      onClick={onClose}
+    >
+      <View className={`sheet ${visible ? "sheet--visible" : ""}`} onClick={(e) => e.stopPropagation()}>
         <Text className="sheet__title">添加待办</Text>
 
         <Textarea
@@ -39,7 +40,7 @@ const AddTodoSheet: FC<AddTodoSheetProps> = ({ visible, onClose, onSubmit }) => 
           onInput={(e) => setText(e.detail.value)}
           placeholder="今天要做点什么呢..."
           maxlength={200}
-          autoFocus
+          autoFocus={visible}
         />
 
         <View className="sheet__priorities">
@@ -47,6 +48,7 @@ const AddTodoSheet: FC<AddTodoSheetProps> = ({ visible, onClose, onSubmit }) => 
             <View
               key={p.key}
               className={`sheet__priority ${priority === p.key ? "sheet__priority--active" : ""}`}
+              hoverClass="btn-hover"
               style={priority === p.key ? { background: p.color } : {}}
               onClick={() => setPriority(p.key)}
             >
@@ -55,7 +57,7 @@ const AddTodoSheet: FC<AddTodoSheetProps> = ({ visible, onClose, onSubmit }) => 
           ))}
         </View>
 
-        <View className="sheet__submit" onClick={handleSubmit}>
+        <View className="sheet__submit" hoverClass="btn-hover" onClick={handleSubmit}>
           <Text className="sheet__submit-text">添加</Text>
         </View>
       </View>

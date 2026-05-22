@@ -6,12 +6,14 @@ import { toDateKey, todayKey, getMonthRange } from "../../utils/date";
 import GlassCard from "../../components/GlassCard";
 import CalendarGrid from "../../components/CalendarGrid";
 import TodoItem from "../../components/TodoItem";
+import AddTodoSheet from "../../components/AddTodoSheet";
 import "./index.scss";
 
 const CalendarView: FC = () => {
   const [selectedDate, setSelectedDate] = useState(todayKey());
   const [todos, setTodos] = useState<TodoResponse[]>([]);
   const [showLunar, setShowLunar] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
 
   const now = new Date();
   const year = now.getFullYear();
@@ -79,6 +81,21 @@ const CalendarView: FC = () => {
     }
   }, [todos]);
 
+  const handleAdd = useCallback(async (text: string, priority: "low" | "mid" | "high") => {
+    const tempId = `temp-${Date.now()}`;
+    const newTodo: TodoResponse = {
+      id: tempId, text, done: false, priority, date: selectedDate, reminder_time: null,
+    };
+    setTodos((prev) => [newTodo, ...prev]);
+    try {
+      const created = await api.createTodo({ text, priority, date: selectedDate });
+      setTodos((prev) => prev.map((t) => (t.id === tempId ? created : t)));
+    } catch {
+      setTodos((prev) => prev.filter((t) => t.id !== tempId));
+      Taro.showToast({ title: "添加失败", icon: "none" });
+    }
+  }, [selectedDate]);
+
   return (
     <View className="calendar-page">
       <GlassCard>
@@ -118,6 +135,16 @@ const CalendarView: FC = () => {
           </View>
         )}
       </GlassCard>
+
+      <View className="calendar-page__fab" hoverClass="fab-hover" onClick={() => setShowAdd(true)}>
+        <Text className="calendar-page__fab-text">+</Text>
+      </View>
+
+      <AddTodoSheet
+        visible={showAdd}
+        onClose={() => setShowAdd(false)}
+        onSubmit={handleAdd}
+      />
     </View>
   );
 };
