@@ -85,6 +85,39 @@ try {
   // Column already exists, ignore
 }
 
+// Migrate: rebuild users table for nullable email/password_hash + openid
+try {
+  const userColumns = all<{ name: string }>("PRAGMA table_info(users)");
+  const hasOpenid = userColumns.some(col => col.name === "openid");
+  if (!hasOpenid) {
+    db.exec(`
+      CREATE TABLE users_new (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE,
+        password_hash TEXT,
+        avatar TEXT,
+        openid TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO users_new (id, name, email, password_hash, avatar, openid, created_at)
+        SELECT id, name, email, password_hash, avatar, NULL, created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `);
+    logger.info("Migration: rebuilt users table (nullable email/password_hash, added openid)");
+  }
+} catch (err) {
+  logger.error("Users table migration failed:", err);
+  process.exit(1);
+}
+
+try {
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL");
+} catch {
+  // Index already exists
+}
+
 export function getDb(): Database.Database {
   return db;
 }
