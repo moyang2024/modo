@@ -1,6 +1,5 @@
 import { View } from "@tarojs/components";
 import { FC, useRef, useEffect, useCallback, memo } from "react";
-import * as echarts from "echarts";
 import "./index.scss";
 
 interface EChartProps {
@@ -9,7 +8,7 @@ interface EChartProps {
 }
 
 const EChart: FC<EChartProps> = ({ option, height = "400px" }) => {
-  const chartRef = useRef<echarts.ECharts | null>(null);
+  const chartRef = useRef<any>(null);
 
   useEffect(() => {
     return () => {
@@ -18,7 +17,6 @@ const EChart: FC<EChartProps> = ({ option, height = "400px" }) => {
     };
   }, []);
 
-  // Update chart option when prop changes
   useEffect(() => {
     if (chartRef.current && option) {
       chartRef.current.setOption(option, true);
@@ -27,15 +25,21 @@ const EChart: FC<EChartProps> = ({ option, height = "400px" }) => {
 
   const onInit = useCallback(
     (canvas, width, height, dpr) => {
-      const chart = echarts.init(canvas, null, {
-        width,
-        height,
-        devicePixelRatio: dpr,
-      });
-      canvas.setChart(chart);
-      chart.setOption(option);
-      chartRef.current = chart;
-      return chart;
+      // echarts is loaded internally by ec-canvas native component
+      // We receive the canvas proxy and create the chart here
+      const echarts = (canvas as any).__echarts__;
+      if (echarts) {
+        const chart = echarts.init(canvas, null, {
+          width,
+          height,
+          devicePixelRatio: dpr,
+        });
+        canvas.setChart(chart);
+        chart.setOption(option);
+        chartRef.current = chart;
+        return chart;
+      }
+      return null;
     },
     [option]
   );
@@ -44,7 +48,6 @@ const EChart: FC<EChartProps> = ({ option, height = "400px" }) => {
     <View className="echart" style={{ height }}>
       <ec-canvas
         id="echart-canvas"
-        echarts={echarts}
         ec={{ onInit }}
       />
     </View>

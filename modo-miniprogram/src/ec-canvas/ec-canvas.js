@@ -102,6 +102,13 @@ function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { de
 
 var ctx = void 0;
 
+var _echarts = void 0;
+try {
+  _echarts = require('./echarts');
+} catch (e) {
+  console.warn('ec-canvas: failed to load echarts.js', e);
+}
+
 function compareVersion(v1, v2) {
   v1 = v1.split('.');
   v2 = v2.split('.');
@@ -154,7 +161,10 @@ Component({
 
   ready: function ready() {
     if (!this.data.echarts) {
-      console.warn('组件需要传入 echarts');
+      this.data.echarts = _echarts;
+    }
+    if (!this.data.echarts) {
+      console.warn('组件需要传入 echarts 或放置 echarts.js');
       return;
     }
 
@@ -228,6 +238,7 @@ Component({
         if (typeof callback === 'function') {
           _this.chart = callback(canvas, res.width, res.height, canvasDpr);
         } else if (_this.data.ec && typeof _this.data.ec.onInit === 'function') {
+          canvas.__echarts__ = _this.data.echarts;
           _this.chart = _this.data.ec.onInit(canvas, res.width, res.height, canvasDpr);
         } else {
           _this.triggerEvent('init', {
@@ -262,6 +273,7 @@ Component({
         if (typeof callback === 'function') {
           _this2.chart = callback(canvas, canvasWidth, canvasHeight, canvasDpr);
         } else if (_this2.data.ec && typeof _this2.data.ec.onInit === 'function') {
+          canvas.__echarts__ = _this2.data.echarts;
           _this2.chart = _this2.data.ec.onInit(canvas, canvasWidth, canvasHeight, canvasDpr);
         } else {
           _this2.triggerEvent('init', {
