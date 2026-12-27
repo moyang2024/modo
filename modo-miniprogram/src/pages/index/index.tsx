@@ -128,7 +128,12 @@ const TodayView: FC = () => {
   return (
     <View className="today">
       <View className="today__header">
-        <Text className="today__greeting">{greeting}</Text>
+        <View className="today__header-top">
+          <Text className="today__greeting">{greeting}</Text>
+          <View className="today__stats-btn" hoverClass="btn-hover" onClick={() => Taro.navigateTo({ url: "/subpackages/stats/pages/index/index" })}>
+            <Text className="today__stats-btn-text">📊</Text>
+          </View>
+        </View>
         <Text className="today__date">{formatDate(new Date())}</Text>
       </View>
 

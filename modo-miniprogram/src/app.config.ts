@@ -2,8 +2,13 @@ export default defineAppConfig({
   pages: [
     "pages/index/index",
     "pages/calendar/index",
-    "pages/stats/index",
     "pages/login/index",
+  ],
+  subPackages: [
+    {
+      root: "subpackages/stats",
+      pages: ["pages/index/index"],
+    },
   ],
   tabBar: {
     color: "#999999",
@@ -21,12 +26,6 @@ export default defineAppConfig({
         text: "日历",
         iconPath: "assets/tab-calendar.png",
         selectedIconPath: "assets/tab-calendar-active.png"
-      },
-      {
-        pagePath: "pages/stats/index",
-        text: "统计",
-        iconPath: "assets/tab-stats.png",
-        selectedIconPath: "assets/tab-stats-active.png"
       },
     ],
   },

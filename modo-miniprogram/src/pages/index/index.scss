@@ -1,4 +1,4 @@
-@import "../../styles/keyframes";
+@use "../../styles/keyframes";
 
 .today {
   padding: 24px 32px 120px;
@@ -11,12 +11,36 @@
     animation: fadeIn 0.4s both;
   }
 
+  &__header-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
   &__greeting {
     display: block;
     font-size: 36px;
     font-weight: 700;
     color: #3D2C2C;
     margin-bottom: 8px;
+    flex: 1;
+  }
+
+  &__stats-btn {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: -4px;
+    transition: transform 0.2s, background 0.2s;
+  }
+
+  &__stats-btn-text {
+    font-size: 36px;
+    line-height: 72px;
   }
 
   &__date {

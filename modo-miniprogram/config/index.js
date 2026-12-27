@@ -38,7 +38,37 @@ const config = {
           generateScopedName: "[name]__[local]___[hash:base64:5]"
         }
       }
-    }
+    },
+    optimizeMainPackage: {
+      enable: true,
+    },
+    webpackChain(chain) {
+      chain.optimization.merge({
+        splitChunks: {
+          cacheGroups: {
+            lunarjs: {
+              test: /[\\/]lunar-javascript[\\/]/,
+              name: "vendors/lunarjs",
+              priority: 20,
+              minChunks: 1,
+              minSize: 0,
+            },
+          },
+        },
+      });
+    },
+    terser: {
+      enable: true,
+      config: {
+        compress: {
+          drop_console: true,
+          drop_debugger: true,
+        },
+        output: {
+          comments: false,
+        },
+      },
+    },
   },
   h5: {
     publicPath: "/",

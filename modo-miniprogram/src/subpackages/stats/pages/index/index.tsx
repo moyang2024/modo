@@ -2,9 +2,9 @@ import { View, Text } from "@tarojs/components";
 import { FC, useState, useCallback, useMemo } from "react";
 import { useDidShow } from "@tarojs/taro";
 import Taro from "@tarojs/taro";
-import { api, TodoResponse } from "../../services/api";
-import StatCard from "../../components/StatCard";
-import GlassCard from "../../components/GlassCard";
+import { api, TodoResponse } from "../../../../services/api";
+import StatCard from "../../../../components/StatCard";
+import GlassCard from "../../../../components/GlassCard";
 import EChart from "../../components/EChart";
 import "./index.scss";
 
